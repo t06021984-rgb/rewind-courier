@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="robots" content="noindex,nofollow">
+<title>巻き戻しの運び屋</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;background:#15171f;color:#eee8d8;overscroll-behavior:none}
+body{font-family:"Hiragino Kaku Gothic ProN","Yu Gothic UI","Noto Sans JP",sans-serif;user-select:none;-webkit-user-select:none;touch-action:none}
+button{font:inherit;color:inherit;touch-action:manipulation}
+#app{position:fixed;inset:0;background:linear-gradient(#2b3040,#1b1e29)}
+#frame{position:absolute;overflow:hidden;background:#000;box-shadow:0 0 0 4px #0c0d12}
+#screen{width:400px;height:640px;transform-origin:0 0;position:relative;background:#0d1018;overflow:hidden;font-size:16px;line-height:1.6}
+canvas{position:absolute;left:0;display:block;width:400px}
+#hud{position:absolute;top:0;left:0;right:0;height:30px;background:#0d1018;display:flex;justify-content:space-between;padding:0 12px;font-size:14px;line-height:30px;white-space:nowrap;z-index:2}
+#hud b{color:#ffd27a;font-weight:700}
+.panel{position:absolute;left:0;right:0;bottom:0;background:#0d1018;border-top:2px solid #6d7a94;padding:12px 14px 16px;z-index:3;display:flex;flex-direction:column}
+.name{color:#ffd27a;font-weight:700;font-size:15px}
+.txt{white-space:pre-line}
+.opts{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto;padding-top:10px}
+.opts>.f{flex:1 1 45%}
+.opts.col{flex-direction:column}.opts.col>.f{flex:none}
+.f{background:#232a3a;border:2px solid #47536b;border-radius:8px;padding:9px 12px;min-height:46px;text-align:left;cursor:pointer}
+.f:active,.kb .f.on{border-color:#ffd27a;background:#39435a}
+.f small{display:block;font-size:13px;line-height:1.4;color:#b9c2d4}
+.f[disabled]{opacity:.4}
+.next{position:absolute;right:8px;bottom:8px;border:0;background:none!important;color:#ffd27a}
+.low{position:absolute;left:0;right:0;bottom:0;height:392px;padding:6px 8px 10px;display:flex;flex-direction:column;gap:6px;background:#0d1018}
+.bars{display:flex;gap:8px;font-size:13px;line-height:17px}
+.bar{flex:1}.bar i{display:block;height:9px;background:#2a3040;border-radius:3px;overflow:hidden}
+.bar i u{display:block;height:100%;transition:width .2s}
+.log{height:44px;font-size:14px;line-height:22px;color:#dfe5f2}
+.hand{flex:1;display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(2,1fr);gap:6px;min-height:0}
+.card{min-width:0;min-height:0;padding:5px 6px;font-size:12.5px;line-height:1.3;position:relative;overflow:hidden;display:block;vertical-align:top}
+.card b{display:block;font-size:14px;padding-right:13px;line-height:1.2;margin-bottom:4px}
+.card em{position:absolute;right:5px;top:3px;font-style:normal;color:#ffd27a;font-weight:700;font-size:16px}
+.card.atk{border-left-color:#e2705c}.card.def{border-left-color:#5da7d8}.card.sp{border-left-color:#9fca6b}
+.foot{display:flex;justify-content:space-between;align-items:center;font-size:14px}
+.aim{position:absolute;top:0;left:0;right:0;z-index:2;padding:4px 50px 4px 12px;font-size:15px;background:#0d1018d9}
+.title{position:absolute;top:56px;left:0;right:0;text-align:center;font-size:37px;font-weight:800;letter-spacing:.06em;text-shadow:0 2px 0 #000;z-index:2}
+.title small{display:block;font-size:15px;font-weight:400;letter-spacing:.04em;color:#c9d1e2}
+#snd{position:absolute;width:44px;height:36px;border:0;border-radius:8px;background:#0e1017cc;font-size:15px;z-index:9}
+.shake{animation:sh .22s}
+@keyframes sh{25%{translate:-5px 2px}50%{translate:5px -2px}75%{translate:-3px 0}}
+@media(prefers-reduced-motion:reduce){.shake{animation:none}}
+#report{white-space:pre;font:12px monospace;position:absolute;inset:0;background:#fff;color:#000;z-index:99;overflow:auto}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="frame"><div id="screen"></div></div>
+  <button id="snd" aria-label="音の切り替え">♪</button>
+</div>
+<script>
+'use strict';
+/* ===== 調整用の数字（ここを変えると手触りが変わる） ===== */
+const T={DAYS:7,REWIND_TO:4,HP:30,TOWN:30,BOSS:115,DMG:1.1,LAPUP:.12,COIN:30,FUEL:3,ENERGY:3,HAND:5,FLASH:.12};
+
+/* ===== 道具 ===== */
+const Q=new URLSearchParams(location.search);
+for(const k in T)if(Q.has(k))T[k]=+Q.get(k);
+const $=s=>document.querySelector(s);
+const scr=$('#screen');
+let AUTO=null;                       // 自動プレイのとき 'smart' か 'random'
+const sleep=ms=>AUTO?Promise.resolve():new Promise(r=>setTimeout(r,ms));
+let S=null;                          // 今の冒険
+const clone=o=>JSON.parse(JSON.stringify(o));
+function rnd(){S.seed=(S.seed+0x6D2B79F5)|0;let t=Math.imul(S.seed^S.seed>>>15,1|S.seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}
+const die=()=>1+Math.floor(rnd()*6);
+const pick=a=>a[Math.floor(rnd()*a.length)];
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+const mem={};
+const store={get(k){if(AUTO)return mem[k];try{return JSON.parse(localStorage.getItem('mkd_'+k))}catch(e){return mem[k]}},
+ set(k,v){mem[k]=v;if(!AUTO)try{localStorage.setItem('mkd_'+k,JSON.stringify(v))}catch(e){}}};
+const newMeta=()=>({laps:0,ends:[],know:{},carry:null});
+let M=newMeta();
+const save=()=>store.set('run',S);
+
+/* ===== 音 ===== */
+let AC=null,sound=true;
+function beep(f,d=.06,type='square',v=.04,to){if(!sound||AUTO||!AC)return;const o=AC.createOscillator(),g=AC.createGain(),t=AC.currentTime;
+ o.type=type;o.frequency.setValueAtTime(f,t);if(to)o.frequency.exponentialRampToValueAtTime(to,t+d);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.0005,t+d);o.connect(g).connect(AC.destination);o.start(t);o.stop(t+d)}
+const sfx={move(){beep(520,.03)},ok(){beep(760,.06)},dice(){beep(300,.05)},hit(){beep(190,.14,'sawtooth',.07,60)},hurt(){beep(110,.25,'sawtooth',.08,40)},
+ guard(){beep(420,.1,'triangle',.08,620)},get(){beep(660,.08);setTimeout(()=>beep(990,.14),80)},bell(){beep(330,1.6,'sine',.12);beep(497,1.2,'sine',.06)},
+ rewind(){beep(1200,1.2,'triangle',.08,120)}};
+function wake(){if(!AC)try{AC=new(window.AudioContext||window.webkitAudioContext)()}catch(e){}if(AC&&AC.state==='suspended')AC.resume()}
+
+/* ===== 絵（すべてコードで描く仮の絵） ===== */
+let scene={k:'title'},cv=null,ctx=null,tick=0;
+const P={ink:'#0d1018',fog:'#c9d0da',sky1:'#33415f',sky2:'#c98d6b',wall:'#4a4660',roof:'#7b4b4f',lamp:'#ffd27a'};
+const R=(x,y,w,h,c)=>{ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y),Math.round(w),Math.round(h))};
+const PEOPLE={you:['#3a2d28','#e9bd94','#c25b45'],mio:['#e7e1cf','#d9a57c','#4c8a78'],hagane:['#8d929e','#c98f68','#57607a'],setsu:['#1b1c26','#ecd0b4','#6a4a86']};
+function person(x,y,who,s=1,bob=0){const[h,f,c]=PEOPLE[who];y-=bob;
+ R(x+2*s,y,6*s,3*s,h);R(x+2*s,y+2*s,6*s,5*s,f);R(x+1*s,y+1*s,2*s,4*s,h);R(x+4*s,y+4*s,s,s,P.ink);R(x+7*s,y+4*s,s,s,P.ink);
+ R(x+1*s,y+7*s,8*s,7*s,c);R(x,y+8*s,s,5*s,f);R(x+9*s,y+8*s,s,5*s,f);R(x+2*s,y+14*s,2*s,4*s+bob,P.ink);R(x+6*s,y+14*s,2*s,4*s+bob,P.ink);
+ if(who==='you')R(x-2*s,y+6*s,3*s,6*s,'#8a6a42');
+ if(who==='mio')R(x+1*s,y,8*s,s,'#4c8a78');
+ if(who==='hagane')R(x+3*s,y+3*s,5*s,s,'#ffd27a');
+ if(who==='setsu')R(x+1*s,y+7*s,8*s,2*s,'#d8d2e6')}
+function sky(a,b,h){for(let i=0;i<8;i++){ctx.globalAlpha=1;R(0,i*h/8,200,h/8+1,mix(a,b,i/7))}}
+function mix(a,b,t){const n=s=>[1,3,5].map(i=>parseInt(s.substr(i,2),16)),A=n(a),B=n(b);return'rgb('+A.map((v,i)=>Math.round(v+(B[i]-v)*t))+')'}
+function fog(y,al,h=40){ctx.globalAlpha=al;for(let i=0;i<9;i++){const x=((i*37+tick*(.4+i%3*.3))%260)-40;R(x,y+i%4*6,56,h-i%4*6,P.fog)}ctx.globalAlpha=1}
+function town(y,ruin){const b=[[8,20],[30,28],[54,18],[128,22],[150,30],[174,19]];
+ for(const[x,h]of b){const H=ruin?h*.55:h;R(x,y-H,19,H,P.wall);if(!ruin){R(x-1,y-H-3,21,3,P.roof);R(x+4,y-H+5,3,4,P.lamp);R(x+12,y-H+11,3,4,P.lamp)}else R(x+5,y-H-4,5,4,P.wall)}
+ const th=ruin?20:54;R(86,y-th,26,th,'#5a546e');if(!ruin){R(83,y-th-5,32,5,P.roof);R(91,y-th+6,16,14,P.ink);R(95,y-th+8+(tick%20<10?0:1),8,9,'#d8a646')}}
+function boss(x,y,hit){const b=Math.sin(tick/7)*1.5;const c=hit?'#fff':'#39404f',d=hit?'#fff':'#252a36';
+ R(x-22,y-16,7,16,d);R(x+15,y-16,7,16,d);R(x-9,y-13,6,13,d);R(x+4,y-13,6,13,d);
+ R(x-24,y-40+b,48,27,c);R(x-18,y-46+b,36,7,d);R(x-12,y-33+b,24,17,P.ink);
+ R(x-7,y-31+b,14,11,'#d8a646');R(x-9,y-21+b,18,3,'#d8a646');R(x-2,y-18+b,4,3,'#8a6426');
+ R(x-19,y-37+b,4,3,'#ff6a55');R(x+15,y-37+b,4,3,'#ff6a55');
+ R(x-34,y-36+b,11,6,d);R(x-38,y-36+b,6,20,c);R(x+23,y-36+b,11,6,d);R(x+32,y-36+b,6,20,c)}
+const NODES=[['町の門',32,24],['廃品の山',100,24],['見張り台',168,24],['市場',168,58],['霧の道',168,92],['工房',168,126],['宿場',100,126],['沈んだ列車',32,126],['鐘楼',32,92],['霧の淵',32,58]];
+const NCOL=['#d8a646','#8f7a5e','#4c8a78','#c25b45','#aab3c2','#57607a','#a8794a','#8f7a5e','#d8a646','#aab3c2'];
+function text(s,x,y,size=5.5,c='#eee8d8'){ctx.font='700 '+size+'px "Hiragino Kaku Gothic ProN","Yu Gothic UI","Noto Sans JP",sans-serif';ctx.textAlign='center';ctx.lineWidth=1.4;ctx.strokeStyle='#0d1018';ctx.strokeText(s,x,y);ctx.fillStyle=c;ctx.fillText(s,x,y)}
+function drawBoard(){const H=cv.height/4;sky('#26314a',mixHex(S.day),H);ctx.translate(0,Math.max(0,(H-146)/2));
+ R(30,24,140,4,'#5d6574');R(30,126,140,4,'#5d6574');R(30,24,4,104,'#5d6574');R(166,24,4,104,'#5d6574');
+ R(78,62,44,30,'#1e2a34');R(82,70,8,14,P.wall);R(94,58,12,26,'#5a546e');R(92,55,16,4,P.roof);R(97,62,6,6,'#d8a646');R(110,68,9,16,P.wall);R(84,74,3,3,P.lamp);R(113,73,3,3,P.lamp);
+ text('鐘喰いまで あと'+(T.DAYS-S.day+1)+'日',100,102,6.5,'#ff9c86');
+ NODES.forEach(([n,x,y],i)=>{const g=scene.goal===i;R(x-11,y-6,22,13,P.ink);R(x-10,y-5,20,11,NCOL[i]);if(g&&tick%10<6){ctx.strokeStyle='#ffd27a';ctx.lineWidth=1.5;ctx.strokeRect(x-13,y-8,26,17)}
+  text(n,x,y+15,7,g?'#ffd27a':'#eee8d8')});
+ const r=NODES[S.rival];person(r[1]+3,r[2]-15,'setsu',.9);const p=NODES[scene.pos??S.pos];person(p[1]-11,p[2]-17,'you',1,tick%12<6?0:1);
+ ctx.setTransform(4,0,0,4,0,0);fog(H-4-S.day*4,.1+S.day*.03,30)}
+function mixHex(d){return['#8a7a78','#8a7a78','#80706f','#75686c','#6b6069','#615867','#575065','#4c4660'][d]||'#4c4660'}
+function draw(){if(!ctx)return;const H=cv.height/4;ctx.setTransform(4,0,0,4,0,0);ctx.imageSmoothingEnabled=false;const k=scene.k;
+ if(k==='board')return drawBoard();
+ if(k==='battle'){sky('#1d2233','#6a4a4c',H);ctx.translate(0,H-64);town(60,false);R(0,52,200,14,'#1a1d28');boss(148,56,scene.hit>0);if(scene.hit>0)scene.hit--;
+  person(34,36,'you',1.3);if(S.bond.mio>0)person(12,38,'mio',1.3,tick%14<7?0:1);if(S.bond.hagane>0)person(56,38,'hagane',1.3,tick%16<8?0:1);fog(54,.2,12);return}
+ const g=H-18;
+ if(k==='fog'){sky('#8e99aa','#c9d0da',H);R(0,g,200,18,'#7e8794');fog(20,.35,80)}
+ else if(k==='white'){sky('#e8ecf2','#c9d0da',H);fog(10,.5,120)}
+ else if(k==='night'){sky('#0f1526','#2a3048',H);for(let i=0;i<20;i++)R(i*47%200,i*29%60,1,1,(i+tick/8|0)%5?'#cfd8ea':'#fff');R(0,g,200,18,'#191d29');R(96,g-5+(tick%6<3?0:1),8,6,'#ff9a4a');R(98,g-8,4,4,'#ffd27a')}
+ else if(k==='ruin'){sky('#59637a','#c9d0da',H);town(g,true);R(0,g,200,18,'#33394a');fog(g-18,.4,34)}
+ else if(k==='shop'){sky('#3a2d33','#5c4238',H);R(0,g,200,18,'#2a2026');R(20,g-34,160,5,'#8a6a42');for(let i=0;i<8;i++)R(26+i*19,g-44+i%3*2,9,10-i%3*2,NCOL[i])}
+ else if(k==='morning'){sky('#7fa3c7','#ffd9a0',H);R(140,30,16,16,'#fff2c8');town(g,false);R(0,g,200,18,'#4b5a4a')}
+ else{sky(P.sky1,P.sky2,H);town(g,false);R(0,g,200,18,'#2b2f3e');fog(g-6,k==='title'?.35:.2,24)}
+ if(k==='boss')boss(140,g+6,false);
+ const w=scene.who||[];w.forEach((n,i)=>person(100-w.length*29+i*58+14,g-42,n,3,(tick+i*5)%16<8?0:1))}
+setInterval(()=>{if(AUTO)return;tick++;draw()},90);
+function setScene(k,who){if(k)scene={k,who:who||[]}}
+function canvas(top,h){cv=document.createElement('canvas');cv.width=800;cv.height=h*2;cv.style.top=top+'px';cv.style.height=h+'px';ctx=cv.getContext('2d');return cv}
+
+/* ===== 画面と操作 ===== */
+let foc=0,back=null,VH=640;
+const items=()=>[...scr.querySelectorAll('.f:not([disabled])')];
+function focus(i,quiet){const a=items();if(!a.length)return;foc=(i+a.length)%a.length;a.forEach((e,j)=>e.classList.toggle('on',j===foc));if(!quiet)sfx.move();if(scr.onfocusitem)scr.onfocusitem(a[foc])}
+function dir(dx,dy){const a=items();if(a.length<2)return;const c=a[foc].getBoundingClientRect(),cx=c.x+c.width/2,cy=c.y+c.height/2;let best=-1,bd=1e9;
+ a.forEach((e,i)=>{if(i===foc)return;const r=e.getBoundingClientRect(),x=r.x+r.width/2-cx,y=r.y+r.height/2-cy,m=x*dx+y*dy;if(m<4)return;const d=m+Math.abs(dx?y:x)*2;if(d<bd){bd=d;best=i}});
+ if(best>=0)focus(best);else focus(foc+(dx+dy>0?1:-1))}
+function press(k){wake();if(k==='A'){const e=items()[foc];if(e)e.click()}else if(back)back()}
+function hud(){return S?`<div id="hud"><span>${S.day}日目<b>／${T.DAYS}</b></span><span>体力 <b>${S.hp}</b></span><span>お金 <b>${S.coin}</b></span><span>燃料 <b>${S.fuel}</b></span><span>札 <b>${S.deck.length}</b></span></div>`:''}
+/* 文章と選択肢。opts が無ければ A で次へ */
+function ask(text,opts,o={}){
+ if(AUTO){if(!opts)return Promise.resolve();const ok=opts.filter(x=>!x.off);if(!ok.length)throw Error('選べるものが無い: '+text);
+  if(AUTO==='smart'&&ok.some(x=>x.ai!=null)){return Promise.resolve(ok.reduce((a,b)=>((b.ai||0)>(a.ai||0)?b:a)).v)}
+  return Promise.resolve(ok[Math.floor(Math.random()*ok.length)].v)}
+ return new Promise(res=>{
+  const board=scene.k==='board',title=scene.k==='title';scr.innerHTML=(S&&!title&&!o.nohud?hud():'')+(title?'<div class="title">巻き戻しの運び屋<small>第1章　鐘の町まで（試作）</small></div>':'');
+  scr.onfocusitem=null;const shown=performance.now();
+  const p=document.createElement('div');p.className='panel';const col=opts&&opts.some(x=>x.sub);
+  p.innerHTML=(o.name?`<div class="name">${o.name}</div>`:'')+`<div class="txt">${text}</div>`+(opts?`<div class="opts${col?' col':''}"></div>`:'');
+  let fin=false;const done=v=>{if(fin||performance.now()-shown<(opts?260:90))return;fin=true;sfx.ok();back=null;res(v)};
+  if(opts)opts.forEach(x=>{const b=document.createElement('button');b.className='f';b.disabled=!!x.off;b.innerHTML=x.t+(x.sub?`<small>${x.sub}</small>`:'');b.onclick=()=>{wake();done(x.v)};p.querySelector('.opts').append(b)});
+  else{const b=document.createElement('button');b.className='f next';b.textContent='▼';b.onclick=e=>{e.stopPropagation();done()};p.append(b);p.onclick=()=>{wake();done()}}
+  scr.append(p);{const top=S&&!title&&!o.nohud?30:0,h=Math.min(Math.max(board?300:0,Math.round(VH*.5)),VH-top-p.offsetHeight);scr.prepend(canvas(top,h));p.style.top=top+h+'px';if(!opts)cv.onclick=()=>{wake();done()}}back=o.back!==undefined?()=>done(o.back):opts?null:()=>done();focus(0,true);draw()})}
+const say=(name,text,o={})=>ask(text,null,{...o,name});
+const yesno=(t,y,n,o)=>ask(t,[{t:y,v:true,ai:1},{t:n,v:false,ai:0}],o);
+
+/* ===== 札 ===== */
+const C={
+ uchi:{n:'打つ',c:1,k:'atk',d:6,u:3,tx:v=>`${v} ダメージ`},
+ mamo:{n:'かばう',c:1,k:'def',d:6,u:3,tx:v=>`守り ${v}`},
+ otori:{n:'おとり',c:1,k:'def',d:5,u:4,tx:v=>`攻撃を自分に向ける　守り${v}`},
+ nidan:{n:'二段打ち',c:1,k:'atk',d:4,u:2,tx:v=>`${v}ダメージを2回`},
+ omoi:{n:'重い一撃',c:2,k:'atk',d:16,u:5,tx:v=>`${v} ダメージ`},
+ hibana:{n:'火花びん',c:0,k:'atk',d:4,u:3,tx:v=>`${v} ダメージ`},
+ tate:{n:'荷車の盾',c:1,k:'def',d:9,u:4,tx:v=>`守り ${v}`},
+ kizu:{n:'応急箱',c:1,k:'sp',d:8,u:4,x:1,tx:v=>`体力 +${v}　1回だけ`},
+ naosu:{n:'町の修理',c:1,k:'sp',d:8,u:4,x:1,tx:v=>`町 +${v}　1回だけ`},
+ haya:{n:'早足',c:0,k:'sp',d:2,u:1,tx:v=>`札を${v}枚引く`},
+ abura:{n:'油をまく',c:1,k:'sp',d:4,u:2,tx:v=>`燃焼${v}　毎回減りながら焼く`},
+ chikara:{n:'息を整える',c:1,k:'sp',d:3,u:1,x:1,tx:v=>`以後の打撃 +${v}　1回だけ`},
+ weak:{n:'弱点を突く',c:0,k:'sp',d:2,u:0,x:1,tx:v=>`${v}回のあいだ打撃1.5倍`},
+ mio:{n:'ミオの狙撃',c:1,k:'atk',d:7,u:4,tx:v=>`${v}ダメージ　1枚引く`},
+ hagane:{n:'ハガネの壁',c:2,k:'def',d:13,u:5,tx:v=>`守り ${v}`},
+ gattai:{n:'合体・鐘落とし',c:2,k:'atk',d:26,u:0,x:1,tx:v=>`${v}ダメージ　1回だけ`},
+ tsuki:{n:'閃・月返し',c:1,k:'atk',d:11,u:4,tx:v=>`${v}ダメージ　守り4`}};
+const POOL=['nidan','omoi','hibana','tate','kizu','naosu','haya','abura','chikara'];
+const card=(id,up=0)=>({id,up});
+const val=c=>C[c.id].d+(c.up?C[c.id].u:0);
+const cname=c=>C[c.id].n+(c.up?'＋':'');
+const cdesc=c=>`使う力${C[c.id].c}　${C[c.id].tx(val(c))}`;
+const deckOpts=f=>S.deck.map((c,i)=>({t:cname(c),sub:cdesc(c),v:i,c})).filter(x=>!f||f(x.c));
+async function pickFrom(title,opts){let pg=0;const per=3;for(;;){ // 札が多いときはページに分ける
+ const part=AUTO?opts:opts.slice(pg*per,pg*per+per),o=[...part];if(!AUTO&&opts.length>per)o.push({t:`次のページ（${pg+1}／${Math.ceil(opts.length/per)}）`,v:'n'});o.push({t:'やめる',v:-1,ai:-1});
+ const v=await ask(title,o);if(v==='n'){pg=(pg+1)%Math.ceil(opts.length/per);continue}return v}}
+async function offer(title,n=3){const ids=shuffle([...POOL]).slice(0,n);const v=await ask(title,[...ids.map(i=>({t:C[i].n,sub:cdesc(card(i)),v:i,ai:1+rnd()})),{t:'取らない',v:null,ai:0}]);if(v){S.deck.push(card(v));sfx.get()}return v}
+
+/* ===== 仲間 ===== */
+const NM={mio:'ミオ',hagane:'ハガネ',setsu:'セツ'};
+const closest=()=>S.bond.hagane>S.bond.mio?'hagane':'mio';
+const other=w=>w==='mio'?'hagane':'mio';
+async function bondUp(w){S.bond[w]=Math.min(4,S.bond[w]+1);sfx.get();const b=S.bond[w];await ask(`${NM[w]}との絆が深まった（${'◆'.repeat(b)}${'◇'.repeat(4-b)}）`+(b===3?`\n決戦で使う${NM[w]}の札が強くなる！`:'')+(S.bond.mio>=2&&S.bond.hagane>=2&&!S.gattai?'\n3人の合体技を思いついた！':''));if(S.bond.mio>=2&&S.bond.hagane>=2)S.gattai=1}
+const TALK={
+ mio:[['「ここから見てると、霧って生き物みたいだよ。\n毎日、ちょうど歩幅ひとつぶん近づいてくる」'],['「北の村にいたんだ。逃げ遅れた子を呼びに戻った人が、\n帰ってこなかった。……だから、わたしは目がいい」'],['「ねえ、運び屋さん。町が助かったら、\nわたしも荷物ひとつ、届けてみたいな」']],
+ hagane:[['「その箱、開けるなよ。昔、同じ型の錠を見た。\n中身より、開けた奴のほうが壊れた」'],['「鐘喰いはな、もとは町を守る機械だった。\n作ったのは、わたしの師匠だ」'],['「わたしは長いこと、直せなかった物の数ばかり\n数えてきた。お前さんは、届けた数を数えな」']]};
+const FORGOT={mio:'「……えっと、はじめまして？　旅の人かな。\nここ、見晴らしいいよ。好きなだけ見ていって」',hagane:'「客か。見ない顔だな。\n……いや、待て。その箱、どこかで見たか？」'};
+
+/* ===== マスの出来事 ===== */
+async function talk(w,sc){setScene(sc,['you',w]);if(S.forgot===w&&S.bond[w]===0)await say(NM[w],FORGOT[w]);else{const i=Math.min(2,S.talk[w]);await say(NM[w],TALK[w][i][0]);S.talk[w]++}await bondUp(w)}
+async function scrap(){setScene('shop',['you']);const r=S.raid===S.pos;await offer(r?'セツに先を越されていた。残りは2つ。':'使えそうな物が埋まっている。1つ持っていこう。',r?2:3)}
+async function market(){setScene('shop',['you']);const ids=shuffle([...POOL]).slice(0,2);
+ for(;;){const o=ids.map(i=>({t:`${C[i].n}（18）`,sub:cdesc(card(i)),v:i,off:S.coin<18,ai:2}));o.push({t:'札を1枚すてる（12）',sub:'弱い札を減らすと、強い札が早く回ってくる',v:'rm',off:S.coin<12,ai:1.5},{t:'店を出る',v:'q',ai:1});
+  const v=await ask('「安いよ。どうせ、霧が来たら全部ただだ」',o);if(v==='q')return;
+  if(v==='rm'){const list=deckOpts(c=>!['tsuki'].includes(c.id));const i=S.deck.length>6?await pickFrom('どれを手放す？',list.map(x=>({...x,ai:x.c.id==='uchi'&&!x.c.up?2:1}))):-1;if(i>=0){S.deck.splice(i,1);S.coin-=12;sfx.ok()}else if(AUTO)return}
+  else{S.coin-=18;S.deck.push(card(v));ids.splice(ids.indexOf(v),1);sfx.get()}}}
+async function mist(){setScene('fog',['you']);let pot=0,n=0;const risk=[.1,.25,.4,.55];
+ for(;;){const last=n>=4;if(last){S.coin+=pot;await ask(`いちばん奥までたどり着いた！　${pot} を手に入れた。`);return offer('さらに、古い荷の中から……')}
+  const go=await ask(`霧の中に、捨てられた荷が見える。\n拾ったお金：${pot}`,[{t:`もう一歩、奥へ（失敗 ${Math.round(risk[n]*100)}%）`,v:true,ai:n<2?1:0},{t:pot?'ここで引き返す':'入らない',v:false,ai:.5}]);
+  if(!go){S.coin+=pot;if(pot)sfx.get();return}
+  if(rnd()<risk[n]){const d=3+n;S.hp=Math.max(1,S.hp-d);sfx.hurt();return ask(`足もとが消えた！\n拾ったお金を落とし、体力が ${d} 減った。`)}
+  n++;pot+=6+n*3}}
+async function forge(){await talk('hagane','shop');const l=deckOpts(c=>!c.up&&C[c.id].u);if(!l.length)return;const i=await pickFrom('「1枚だけ、鍛えてやる。どれだ？」',l.map(x=>({...x,ai:C[x.c.id].u+(x.c.id==='omoi'?2:0)})));if(i>=0){S.deck[i].up=1;sfx.get();await ask(`「${cname(S.deck[i])}」になった！\n${cdesc(S.deck[i])}`)}}
+async function inn(){setScene('night',['you']);const v=await ask('宿の主人が、灯りを残してくれていた。',[{t:'ゆっくり眠る',sub:'体力 +12',v:0,ai:S.hp<22?2:0},{t:'噂を聞く',sub:'鐘喰いの攻め方を知る。決戦の1回目に守り8',v:1,off:S.rumor,ai:1},{t:'燃料を分けてもらう',sub:'燃料 +2（出目を1ずつ変えられる）',v:2,ai:.5}]);
+ if(v===0)S.hp=Math.min(T.HP,S.hp+12);else if(v===1){S.rumor=true;await say('宿の主人','「町を叩き、次に人を叩く。\nそのあと動きを止めたら、身を守りな。大技が来る」')}else S.fuel+=2;sfx.get()}
+async function tower(){setScene('dusk',['you']);
+ if(S.propped)return ask('柱はしっかりしている。もう大丈夫だ。');
+ if(S.know.tower){const v=await ask('あなたは知っている。\n戦いのあと、この塔は崩れる。',[{t:'柱を直す',sub:'今日1日を使い、体力が4減る。塔は崩れなくなる',v:true,ai:3},{t:'今はやめておく',v:false,ai:0}]);
+  if(v){S.propped=true;S.hp=Math.max(1,S.hp-4);sfx.bell();await ask('日が暮れるまで、柱に鉄の帯を巻いた。\n誰も、理由を聞かなかった。')}return}
+ await ask('古い鐘が下がっている。百年、鳴ったことがないという。\n足もとの柱に、細いひびが走っていた。');S.deck.push(card('naosu'));sfx.get();await ask('道具箱を見つけた。「町の修理」の札を手に入れた。')}
+async function gate(){setScene('dusk',['you']);await ask('門番が荷を数え、通行料を返してくれた。\nお金 +12、体力 +5');S.coin+=12;S.hp=Math.min(T.HP,S.hp+5);sfx.get()}
+async function rival(){S.met++;setScene('fog',['you','setsu']);
+ if(S.rewound&&!S.setsuKnows){S.setsuKnows=true;await say('セツ','「……戻したな」');await say('','あなたは何も言っていない。\nセツは、自分の荷を軽く叩いてみせた。\n同じ形の箱だった。')}
+ else await say('セツ',['「また会ったな。同じ荷を運ぶ者どうし、\nどちらが先に着くか、だ」','「悪いが、道は譲らない」','「あんた、しぶといな。嫌いじゃない」'][Math.min(2,S.met-1)]);
+ const v=await ask('セツが道をふさいでいる。',[{t:'お金を賭けて勝負',sub:'サイコロの大きいほうが15もらう。同じ目なら あなたの勝ち',v:0,off:S.coin<15,ai:1},{t:'情報を交換する',sub:'燃料 +1',v:1,ai:.8},{t:'横を通り抜ける',v:2,ai:0}]);
+ if(v===0){const a=die(),b=die(),w=a>=b;S.coin+=w?15:-15;w?sfx.get():sfx.hurt();await ask(`あなた ${a}　セツ ${b}\n`+(w?'勝った！　お金 +15':'負けた……　お金 −15'))}else if(v===1){S.fuel++;sfx.get()}}
+const EVENTS=[gate,scrap,()=>talk('mio','dusk'),market,mist,forge,inn,scrap,tower,mist];
+
+/* ===== 一日 ===== */
+async function day(){
+ setScene('board');S.raid=S.raid??-1;
+ if(S.day===1&&!S.seenHow){S.seenHow=1;await ask('1日に1回サイコロを振り、止まった場所で備える。\n7日目の夜、町で「鐘喰い」を迎え撃つ。');setScene('board')}
+ scene.goal=undefined;await ask(`${S.day}日目の朝。霧がまた近づいた。`,[{t:'サイコロを振る',v:1}]);
+ let n=die();if(!AUTO)for(let i=0;i<7;i++){sfx.dice();const t=scr.querySelector('.txt');if(t)t.textContent='サイコロ…… '+(1+(n+i*3)%6);await sleep(70)}
+ for(;;){scene.goal=(S.pos+n)%10;
+  const o=[{t:`${n} 進む`,v:'go',ai:1},{t:'燃料で +1',v:1,off:S.fuel<1||n>=7},{t:'燃料で −1',v:-1,off:S.fuel<1||n<=1}];
+  const toTower=(8-S.pos+10)%10||10;if(S.know.tower&&!S.propped&&toTower<n)o.push({t:'鐘楼で止まる',v:'tower',ai:3});
+  const v=await ask(`出目 ${n}　→　${NODES[scene.goal][0]}`,o);
+  if(v==='go')break;if(v==='tower'){n=toTower;break}S.fuel--;n+=v}
+ for(let i=0;i<n;i++){S.pos=(S.pos+1)%10;scene.pos=S.pos;if(S.pos===0&&i<n-1)S.coin+=6;sfx.move();draw();await sleep(150)}
+ if(S.pos===S.rival)await rival();
+ await EVENTS[S.pos]();
+ S.rival=(S.rival+die())%10;S.raid=S.rival;
+ await night();S.day++}
+async function night(){
+ if(S.day===3){setScene('night',['mio','you','hagane']);await ask('3日目の夜。3人で火を囲んだ。');
+  const w=await ask('どちらの隣に座る？',[{t:'ミオ',v:'mio',ai:S.bond.mio<2?1:0},{t:'ハガネ',v:'hagane',ai:S.bond.hagane<2?1:0}]);
+  await say(NM[w],w==='mio'?'「怖くないの？　……そっか、怖いんだ。よかった。\nわたしだけかと思ってた」':'「若いころは、壊れた物は全部直せると思ってた。\n今は、直す順番を決めるのが仕事だ」');await bondUp(w)}
+ if(S.day===5){setScene('night',['setsu']);await say('セツ','「いいことを教えてやる。その箱の届け先、\n誰も帰ってきたことがないそうだ」');await ask('箱が、かすかに時計のような音を立てた。')}}
+
+/* ===== 決戦 ===== */
+const PLAN=[{t:'town',d:9,n:'町を叩く'},{t:'you',d:10,n:'腕を振りおろす'},{t:'wait',d:0,n:'動きを止め、力をためている'},{t:'both',d:15,n:'大鐘撃'},{t:'town',d:7,h:2,n:'連打'},{t:'you',d:13,n:'踏みつける'}];
+function intent(B){const p=PLAN[B.turn%6],g=Math.floor(B.turn/6)*4;const t=B.decoy&&p.t!=='wait'?'you':p.t;return{...p,d:p.d?Math.round(p.d*T.DMG)+g:0,h:p.h||1,t}}
+const WHO={town:'町',you:'一行',both:'町と一行',wait:''};
+function drawHand(B,n){for(let i=0;i<n;i++){if(!B.draw.length){B.draw=shuffle(B.disc);B.disc=[]}if(!B.draw.length||B.hand.length>=7)return;B.hand.push(B.draw.pop())}}
+const atkDmg=(B,c)=>Math.floor((val(c)+B.str)*(B.weak>0?1.5:1));
+async function battle(){
+ const deck=clone(S.deck);for(const w of['mio','hagane'])if(S.bond[w]>0)deck.push(card(w,S.bond[w]>=3?1:0));
+ if(S.bond.mio>=2&&S.bond.hagane>=2)deck.push(card('gattai'));if(S.know.weak)deck.push(card('weak'));
+ const max=Math.round(T.BOSS*(1+T.LAPUP*Math.min(3,M.laps)));
+ const B={hp:max,max,town:T.TOWN,turn:0,draw:shuffle(deck),hand:[],disc:[],guard:0,str:0,weak:0,burn:0,decoy:false,e:0,log:'鐘喰いが町に迫る！',flash:false};
+ scene={k:'battle',hit:0};
+ while(true){
+  B.e=T.ENERGY;B.guard=B.turn===0&&S.rumor?8:0;B.decoy=false;drawHand(B,T.HAND);
+  for(;;){const a=await act(B);if(a<0)break;await play(B,a);if(B.hp<=0)return win(B,true)}
+  B.disc.push(...B.hand);B.hand=[];
+  const p=intent(B);let msg=`鐘喰いの「${p.n}」`;
+  if(p.t!=='wait'){let th=0,yh=0;for(let i=0;i<p.h;i++){for(const t of p.t==='both'?['town','you']:[p.t]){const b=Math.min(B.guard,p.d),d=p.d-b;B.guard-=b;if(t==='town'){B.town-=d;th+=d}else{S.hp-=d;yh+=d}}}
+   msg+=th+yh?`！　${[th?`町に${th}`:'',yh?`一行に${yh}`:''].filter(Boolean).join('、')}`:'を防ぎきった！';th+yh?sfx.hurt():sfx.guard();shake(th+yh)}
+  B.log=msg;
+  if(B.burn>0){B.hp-=B.burn;B.log+=`\n炎が鐘喰いを焼く（${B.burn}）`;B.burn--;scene.hit=3}
+  if(B.weak>0)B.weak--;
+  if(S.hp<=0||B.town<=0){S.hp=Math.max(0,S.hp);B.town=Math.max(0,B.town);return win(B,false)}
+  if(B.hp<=0)return win(B,true);
+  B.turn++}}
+function shake(on){if(AUTO||!on)return;const f=$('#frame');f.classList.remove('shake');void f.offsetWidth;f.classList.add('shake')}
+async function win(B,w){S.turns=B.turn+1;if(!AUTO){B.hp=Math.max(0,B.hp);B.log=w?'鐘喰いの動きが、止まった。':B.town<=0?'町の灯りが、すべて消えた。':'もう、立ち上がれない。';viewBattle(B,()=>{},true);w?sfx.bell():sfx.hurt();await sleep(1500)}return w}
+async function play(B,i){const c=B.hand.splice(i,1)[0],d=C[c.id],v=val(c);B.e-=d.c;B.log=cname(c)+'！';
+ const strike=n=>{B.hp-=n;scene.hit=3;sfx.hit();B.log+=`　${n}`};
+ switch(c.id){case'nidan':strike(atkDmg(B,c));strike(atkDmg(B,c));break;case'mamo':case'tate':case'hagane':B.guard+=v;sfx.guard();break;case'otori':B.guard+=v;B.decoy=true;sfx.guard();break;
+  case'kizu':S.hp=Math.min(T.HP,S.hp+v);sfx.get();break;case'naosu':B.town=Math.min(T.TOWN,B.town+v);sfx.get();break;case'haya':drawHand(B,v);break;case'abura':B.burn+=v;sfx.hit();break;case'chikara':B.str+=v;sfx.get();break;case'weak':B.weak+=v;sfx.get();break;
+  default:strike(atkDmg(B,c));if(c.id==='mio')drawHand(B,1);if(c.id==='tsuki')B.guard+=4}
+ if(!d.x)B.disc.push(c);
+ if(d.k==='atk'&&!B.flash&&c.id!=='tsuki'&&!S.deck.some(x=>x.id==='tsuki')&&rnd()<T.FLASH){B.flash=true;S.deck.push(card('tsuki'));B.hand.push(card('tsuki'));B.log+='\nひらめいた！「閃・月返し」を覚えた！';sfx.get()}
+ await sleep(60)}
+function act(B){const can=c=>C[c.id].c<=B.e;
+ if(AUTO){const a=B.hand.map((c,i)=>({c,i})).filter(x=>can(x.c));if(!a.length)return Promise.resolve(-1);if(AUTO==='random')return Promise.resolve(Math.random()<.05?-1:a[Math.floor(Math.random()*a.length)].i);
+  const p=intent(B),inc=p.t==='wait'?0:p.d*p.h*(p.t==='both'?2:1),need=Math.max(0,inc-B.guard);
+  const sc=({c})=>{const d=C[c.id],v=val(c);if(d.k==='atk')return(atkDmg(B,c)*(c.id==='nidan'?2:1)+(atkDmg(B,c)>=B.hp?99:0))/Math.max(.5,d.c);if(d.k==='def')return Math.min(need,v)*1.15/d.c;
+   return{haya:20,weak:30,chikara:B.turn<3?14:1,abura:B.turn<5?9:4,kizu:S.hp<=T.HP-8?8:0,naosu:B.town<=T.TOWN-8?8:0}[c.id]||0};
+  const best=a.reduce((x,y)=>sc(y)>sc(x)?y:x);return Promise.resolve(sc(best)<=0?-1:best.i)}
+ return new Promise(res=>viewBattle(B,res))}
+function viewBattle(B,res,over){const p=intent(B);const bar=(n,v,m,c)=>`<div class="bar">${n} ${Math.max(0,v)}／${m}<i><u style="width:${Math.max(0,v)/m*100}%;background:${c}"></u></i></div>`;
+ scr.onfocusitem=null;scr.innerHTML=`<div class="aim">次の行動：<b style="color:#ff9c86">${p.n}</b>${p.d?`<br>${WHO[p.t]}に <b style="color:#ff9c86">${p.d}${p.h>1?'×'+p.h:''}</b>${p.t==='both'?'ずつ':''}`:''}</div>
+ <div class="low"><div class="bars">${bar('鐘喰い',B.hp,B.max,'#e2705c')}${bar('町',B.town,T.TOWN,'#d8a646')}${bar('一行',S.hp,T.HP,'#7fb86a')}</div><div class="log txt">${B.log}</div><div class="hand"></div>
+ <div class="foot"><span>力 <b style="color:#ffd27a">${'●'.repeat(B.e)}${'○'.repeat(Math.max(0,T.ENERGY-B.e))}</b>　守り <b style="color:#8fd0ff">${B.guard}</b>${B.burn?` 燃焼${B.burn}`:''}${B.weak?` 弱点${B.weak}`:''}${B.str?` 打撃+${B.str}`:''}</span></div></div>`;
+ scr.prepend(canvas(0,VH-392));
+ if(!over){const h=scr.querySelector('.hand');B.hand.forEach((c,i)=>{const d=C[c.id],b=document.createElement('button');b.className='f card '+d.k;b.disabled=d.c>B.e;b.innerHTML=`<em>${d.c}</em><b>${cname(c)}</b>${d.tx(d.k==='atk'?atkDmg(B,c):val(c))}`;
+   b.onclick=()=>{wake();res(i)};h.append(b)});
+  const e=document.createElement('button');e.className='f';e.textContent='番を終える';e.onclick=()=>{wake();sfx.ok();res(-1)};scr.querySelector('.foot').append(e);
+  back=()=>{const a=items(),k=a.length-1;foc===k?res(-1):focus(k)};focus(0,true)}else back=null;
+ draw()}
+
+/* ===== 戻すか、受け入れるか ===== */
+async function rewindChoice(won,w){
+ setScene('white',['you']);sfx.bell();await ask('荷物の箱が、ひとりでに開いた。\n中には、逆さに回る時計がひとつ。');
+ await ask(`なぜか、わかった。\nこれは一度だけ、時間を${T.REWIND_TO}日目の朝まで戻せる。`);
+ await ask(`そして、代わりに失うものも。\n戻した先の${NM[w]}は、<b style="color:#ffd27a">あなたのことを忘れている。</b>`);
+ return ask(won?`町は助かった。${NM[w]}は、もういない。`:`町は消えた。${NM[w]}は、隣で黙って霧を見ている。`,[
+  {t:'受け入れて、進む',sub:won?`町の人たちは生きている。${NM[w]}のいない旅が続く`:`町は戻らない。${NM[w]}との絆は残る`,v:false},
+  {t:'時計を回す',sub:won?`${NM[w]}を助けられるかもしれない。でも、二人の時間は消える。次も町を守れる保証はない`:`町を救えるかもしれない。でも、${NM[w]}はあなたを忘れる。次も勝てる保証はない`,v:true}])}
+async function doRewind(w){sfx.rewind();const now=S;S=clone(now.snap);S.snap=now.snap;S.seed=(now.seed^0x5bd1e995)|0;S.rewound=true;S.forgot=w;S.bond[w]=0;S.talk[w]=0;S.gattai=0;S.know={...now.know};S.knewTower=!!now.know.tower;S.rival=now.rival;S.fuel+=2;
+ if(now.deck.some(c=>c.id==='tsuki')&&!S.deck.some(c=>c.id==='tsuki'))S.deck.push(card('tsuki'));
+ setScene('white');await ask('針が回る。音が、逆向きに吸い込まれていく。');setScene('dusk',['you',w]);
+ await ask(`${S.day}日目の朝。町の灯りが、ついている。\n${NM[w]}も、そこにいた。`);await say(NM[w],FORGOT[w]);
+ await ask(S.knewTower?'覚えているのは、あなただけ。\n鐘楼の柱を直せば、塔は崩れない。（鐘楼を通るとき、止まれる）':'覚えているのは、あなただけ。\n鐘喰いの弱点も、覚えている。（決戦の札に「弱点を突く」が加わる）')}
+
+/* ===== 結末 ===== */
+const ENDS={
+ bell:{n:'鐘は鳴る',h:'勝って、失ったものを受け入れる'},ash:{n:'灯りのない朝',h:'負けて、それでも歩き出す'},hello:{n:'はじめまして',h:'時間を戻して、取り戻す'},
+ knew:{n:'知っていたのに',h:'同じ場面に、二度立つ'},twice:{n:'二度目の白',h:'戻しても、町を救えない'},all:{n:'全員の朝',h:'箱を開けずに、全員で朝を迎える'}};
+async function finish(id,w){
+ const o=other(w),N=NM[w],O=NM[o];
+ if(id==='bell'){setScene('morning',['you',o]);await ask('百年鳴らなかった鐘が、朝の町に響いた。');await say(O,`「${N}が、鳴らしたんだ。\nあいつが最後に、鐘を結んだ」`);await ask(S.rewound?'時計の針は、もう動かない。\n町は救えた。全部は、救えなかった。':'あなたは箱を閉じた。戻さなかったことを、\n正しかったとは思わない。ただ、忘れないと決めた。')}
+ if(id==='ash'){setScene('ruin',['you',w,o]);await ask('町は、白い霧の底に沈んだ。\n逃げのびた人が、23人。');await say(N,w==='mio'?'「……ねえ。あなたが覚えてて。\n町の名前も、みんなの顔も」':'「……お前さんが覚えておけ。\n町の名前も、みんなの顔も」');await ask('荷車に子どもを乗せ、23人は歩き出した。\n先頭で道を探すのは、今日からあなたの仕事だ。')}
+ if(id==='hello'){const f=S.forgot,fn=NM[f];setScene('morning',['you',f,other(f)]);await ask('塔は崩れなかった。鐘が鳴り、町じゅうが笑っている。');await say(fn,f==='mio'?'「すごいね、旅の人。……あれ、どうして泣いてるの？」':'「やるじゃないか、旅の人。……おい、なんで泣いてる」');await ask(`あなたは涙をふいて、手を差し出した。\n「はじめまして」`)}
+ if(id==='knew'){setScene('dusk',['you',o]);await ask('知っていた。塔が崩れることを、あなただけは知っていた。\nそれでも、間に合わなかった。');await say(O,`「……なんで、そんな顔をする。\nまるで、${N}がこうなるのを知ってたみたいだ」`);await ask('時計の針は、もう動かない。')}
+ if(id==='twice'){setScene('ruin',['you',w]);await ask('二度目の町も、霧に沈んだ。');await say(NM[S.forgot],S.forgot==='mio'?'「あなたのこと、よく知らないけど……\n置いていけるわけないでしょ。ほら、立って」':'「お前さんのことは、よく知らん。\nだが、置いていく理由にはならん。立て」');await ask('忘れられても、その手の強さは、前と同じだった。')}
+ if(id==='all'){setScene('morning',['mio','you','hagane']);await ask('塔は崩れず、誰も欠けなかった。');await say('ハガネ','「あの柱、よく気づいたな。まるで見てきたみたいだ」');await ask('あなたは笑ってごまかした。\n箱は一度も開いていない。……それなのに、\n中の針は、もう回った跡があった。')}
+ if(S.rewound){setScene('fog',['you','setsu']);await say('セツ','「一度だけ、と思ってるだろ。\n……俺も最初は、そう思ってた」')}
+ const fresh=!M.ends.includes(id);if(fresh)M.ends.push(id);M.laps++;Object.assign(M.know,S.know);
+ const town=!['ash','twice'].includes(id),dead=['bell','knew'].includes(id)?N:'なし',fg=S.rewound?NM[S.forgot]:'なし';
+ setScene('night',['you']);await ask(`結末「${ENDS[id].n}」${fresh?'　初めて見た！':''}\n見つけた結末　${M.ends.length}／6`);
+ await ask(`第2章へ引き継がれること\n町：${town?'残った':'消えた'}　失った仲間：${dead}　忘れられた相手：${fg}`);
+ const kinds={};S.deck.forEach(c=>{if(!['uchi','mamo','otori'].includes(c.id)||c.up)kinds[c.id+c.up]=c});const l=Object.values(kinds);
+ if(l.length){const i=await pickFrom('次の周に持っていく札を、1枚だけ選べる。',l.map((c,i)=>({t:cname(c),sub:cdesc(c),v:i,ai:1})));M.carry=i>=0?l[i]:null}
+ store.set('meta',M);store.set('run',null);return id}
+
+/* ===== 本編 ===== */
+function fresh(seed){return{seed,day:1,pos:0,rival:3,raid:-1,hp:T.HP,coin:T.COIN,fuel:T.FUEL,bond:{mio:1,hagane:1},talk:{mio:0,hagane:0},met:0,know:{...M.know},rewound:false,forgot:null,propped:false,rumor:false,snap:null,
+ deck:[...Array(4).fill('uchi'),...Array(4).fill('mamo'),'otori'].map(i=>card(i)).concat(M.carry?[clone(M.carry)]:[])}}
+async function opening(){
+ if(M.laps){setScene('dusk',['you']);await ask(`${M.laps+1}周目の旅が始まる。\n`+(M.know.tower?'なぜか、鐘楼の柱のことが気にかかる。\n':'')+(M.know.weak?'鐘喰いの弱点が、夢に出てきた。':''));return}
+ setScene('fog',['you']);await ask('世界は、端から白く消えている。\nその霧を、人は「しじま」と呼んだ。');await ask('あなたは運び屋。\n中身を知らされない箱を、西の果てまで届ける旅の途中。');
+ setScene('dusk',['mio','you','hagane']);await say('ミオ','「運び屋さん！　7日後に、鐘喰いが来る。\nあれが鐘楼を倒したら、この町は霧に沈んじゃう」');await say('ハガネ','「腕の立つ奴が足りん。荷を運ぶ足があるなら、\n町のために、少し回り道をしてくれ」')}
+async function chapter(){
+ for(;;){
+  while(S.day<=T.DAYS){if(S.day===T.REWIND_TO&&!S.rewound&&!S.snap)S.snap=clone({...S,snap:null});save();await day()}
+  save();setScene('boss',['mio','you','hagane'].filter(x=>x==='you'||S.bond[x]>0));await ask('7日目の夜。地面が、鐘のように鳴りはじめた。');
+  await say(S.bond.mio>0?'ミオ':'町の人','「来たよ。……大きい」');
+  const won=await battle();const w=S.rewound&&!won?S.forgot:closest();
+  if(won){if(S.propped)return finish(S.rewound?'hello':'all',w);
+   setScene('dusk',['you',w]);await ask('鐘喰いが倒れた。歓声が上がる。\n——そのとき、鐘楼が傾いた。');await say(NM[w],w==='mio'?'「鐘が落ちたら、町ごと霧に沈んじゃう！\n……わたしが、いちばん近い」':'「鐘を落とすな！　町が沈む！\n……どけ、これはわたしの仕事だ」');
+   setScene('dusk',['you']);await ask(`${NM[w]}は鐘を柱に結びつけた。\n鐘は残り、塔の半分が崩れた。\n${NM[w]}は、戻ってこなかった。`);
+   const had=S.knewTower;S.know.tower=true;if(S.rewound)return finish(had?'knew':'bell',w)}
+  else{setScene('ruin',['you',w]);await ask(`${NM[w]}があなたを背負い、走った。\n振り返ると、町はもう白かった。`);await ask('逃げながら、あなたは見た。\n鐘喰いの胸の継ぎ目が、光っていた。あそこが弱点だ。');S.know.weak=true;if(S.rewound)return finish('twice',w);}
+  if(await rewindChoice(won,w)){await doRewind(w);continue}
+  return finish(won?'bell':'ash',w)}}
+async function main(){
+ M=Object.assign(newMeta(),store.get('meta')||{});
+ for(;;){S=null;setScene('title');const run=store.get('run');const o=[];if(run)o.push({t:'つづきから',v:'c'});o.push({t:M.laps?`${M.laps+1}周目をはじめる`:'はじめから',v:'n'},{t:`結末の記録 ${M.ends.length}／6`,v:'e'});
+  const v=await ask('画面をタップして進みます。途中でやめても続きから遊べます。',o);
+  if(v==='e'){await ask(Object.entries(ENDS).map(([k,e])=>M.ends.includes(k)?`◆ ${e.n}`:`◇ ？？？　${e.h}`).join('\n'));if(M.laps&&await ask('記録をどうする？',[{t:'そのまま残す',v:false},{t:'全部消して最初から',v:true}])){if(await ask('結末、知識、持ち越した札が消える。本当に消す？',[{t:'やめる',v:false},{t:'消す',v:true}])){M=newMeta();store.set('meta',M);store.set('run',null)}}continue}
+  if(v==='c')S=run;else{S=fresh((Date.now()^Math.random()*1e9)|0);await opening()}
+  await chapter()}}
+
+/* ===== 入力 ===== */
+function layout(){const W=innerWidth,H=innerHeight,f=$('#frame'),s=Math.min(W/400,H/620),old=VH;VH=Math.round(Math.min(H/s,840));const w=400*s,h=VH*s;
+ f.style.cssText=`width:${w}px;height:${h}px;left:${(W-w)/2}px;top:${(H-h)/2}px`;scr.style.height=VH+'px';scr.style.transform=`scale(${s})`;const sn=$('#snd');sn.style.left=(W+w)/2-50+'px';sn.style.top=(H-h)/2+34*s+'px';
+ if(old!==VH&&cv){const l=scr.querySelector('.low'),p=scr.querySelector('.panel');if(l)scr.replaceChild(canvas(0,VH-392),scr.querySelector('canvas'));else if(p){const c=scr.querySelector('canvas'),top=parseInt(c.style.top),click=c.onclick;p.style.top='auto';const h2=Math.min(Math.round(VH*.5),VH-top-p.offsetHeight);const n=canvas(top,h2);n.onclick=click;scr.replaceChild(n,c);p.style.top=top+h2+'px'}draw()}}
+addEventListener('resize',layout);layout();
+{const V=[[0,-1],[1,0],[0,1],[-1,0]];
+ $('#snd').onclick=()=>{wake();sound=!sound;$('#snd').style.opacity=sound?1:.4};
+ const K={ArrowUp:0,ArrowRight:1,ArrowDown:2,ArrowLeft:3};addEventListener('keydown',e=>{document.body.classList.add('kb');if(e.key in K){e.preventDefault();dir(...V[K[e.key]])}else if(e.repeat)return;else if(e.key==='z'||e.key==='Enter'){e.preventDefault();press('A')}else if(e.key==='x'||e.key==='Escape')press('B')});
+ document.addEventListener('contextmenu',e=>e.preventDefault())}
+
+/* ===== 検査用（?sim=回数 / ?monkey=1 / ?shot=場面） ===== */
+function report(s){const d=document.createElement('div');d.id='report';d.textContent=s;document.body.append(d)}
+async function sim(n){let out='';for(const pol of['smart','random']){for(const lap of[1,2]){AUTO=pol;let w1=0,rew=0,w2=0,r2=0,turns=0,err=0,msg='';const ends={};
+ for(let i=0;i<n;i++){M=newMeta();if(lap===2){M.laps=1;M.know={tower:true,weak:true};M.carry=card('omoi')}S=fresh((i*7919+13)|0);const b0=battle;try{await opening();const id=await chapter();ends[id]=(ends[id]||0)+1;turns+=S.turns;if(S.rewound){rew++;if(['hello','knew','bell'].includes(id))w2++}}catch(e){err++;msg=e.stack}}
+ out+=`${pol} ${lap}周目: 結末 ${JSON.stringify(ends)} 巻き戻し ${rew}(その後の勝ち ${w2}) 平均ターン ${(turns/n).toFixed(1)} 例外 ${err} ${msg}\n`}}
+ AUTO='smart';let w=0;for(let i=0;i<n;i++){M=newMeta();S=fresh(i*31+5);while(S.day<=T.DAYS)await day();if(await battle())w++}out+=`賢い1周目の初戦勝率 ${(w/n*100).toFixed(0)}%\n`;
+ AUTO='random';w=0;for(let i=0;i<n;i++){M=newMeta();S=fresh(i*31+5);while(S.day<=T.DAYS)await day();AUTO='smart';if(await battle())w++;AUTO='random'}out+=`備えは適当・戦いは賢い 初戦勝率 ${(w/n*100).toFixed(0)}%\n`;AUTO=null;report(out)}
+async function monkey(){const errs=[];let steps=0,over=0;addEventListener('error',e=>errs.push(e.message));addEventListener('unhandledrejection',e=>errs.push(String(e.reason&&e.reason.stack)));
+ const seen=new Set();main();while(M.laps<3&&steps<6000&&!errs.length){await new Promise(r=>setTimeout(r,40));steps++;
+  for(const e of scr.querySelectorAll('.panel,.card,.log,.foot,#hud')){if(e.classList.contains('panel')?e.scrollHeight>e.clientHeight+2:(e.scrollHeight>e.clientHeight+2||e.scrollWidth>e.clientWidth+2)){const k=e.className+':'+e.textContent.slice(0,40);if(!seen.has(k)){seen.add(k);over++}}}
+  const r=Math.random();if(r<.3)dir(...[[1,0],[0,1],[-1,0],[0,-1]][Math.floor(Math.random()*4)]);else press(r<.95?'A':'B')}
+ report(`画面操作の通し: ${M.laps}周 手数${steps} 例外${errs.length} ${errs.join('|')}\n結末 ${M.ends}\nはみ出し ${over}\n${[...seen].join('\n')}`)}
+async function shot(k){M=newMeta();S=fresh(7);S.day=3;S.pos=2;sound=false;
+ if(k==='board'){setScene('board');scene.goal=6;ask('出目 4　→　宿場',[{t:'4 進む',v:1},{t:'燃料で +1',v:1},{t:'燃料で −1',v:1},{t:'鐘楼で止まる',v:1}])}
+ if(k==='battle'){S.deck.push(card('omoi',1),card('abura'));S.bond={mio:3,hagane:2};battle()}
+ if(k==='choice'){S.day=7;ask.call;setScene('white',['you']);ask('町は助かった。ミオは、もういない。',[{t:'受け入れて、進む',sub:'町の人たちは生きている。ミオのいない旅が続く',v:0},{t:'時計を回す',sub:'ミオを助けられるかもしれない。でも、二人の時間は消える。次も町を守れる保証はない',v:1}])}
+ if(k==='story'){setScene('dusk',['mio','you','hagane']);say('ミオ','「運び屋さん！　7日後に、鐘喰いが来る。\nあれが鐘楼を倒したら、この町は霧に沈んじゃう」')}
+ if(k==='title'){S=null;main()}}
+if(Q.has('sim'))sim(+Q.get('sim'));else if(Q.has('monkey'))monkey();else if(Q.has('shot'))shot(Q.get('shot'));else main();
+</script>
+</body>
+</html>
