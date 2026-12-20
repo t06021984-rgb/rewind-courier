@@ -37,8 +37,13 @@ button{font:inherit;color:inherit;touch-action:manipulation}
 #nb{border:1px solid #ffd27a;background:#3a3220;color:#ffd27a;border-radius:6px;padding:0 8px;font-size:13px;margin-left:8px}
 #toast{position:absolute;left:10px;right:10px;top:44px;z-index:20;background:#3a3220f0;border:1px solid #ffd27a;border-radius:8px;padding:8px 12px;font-size:14px;color:#ffe6a8;pointer-events:none;transition:opacity .4s}
 #toast[hidden]{display:none}
-.nbl{text-align:left;max-width:380px;width:100%;font-size:15px;line-height:1.6;overflow:auto;max-height:70%}
-.nbl li{margin:0 0 8px 1.2em}
+.nbl{text-align:left;max-width:380px;width:100%;font-size:15px;line-height:1.6}
+.nbl li{margin:0 0 10px 1.2em}
+.nbbook{width:min(100%,380px);max-height:78%;display:flex;flex-direction:column;align-items:stretch}
+.nbtabs{display:flex;gap:8px;margin:14px 0 10px}
+.nbtab{flex:1;min-height:44px;border:1px solid #47536b;border-radius:9px;background:#171c28;color:#c9d1e2;font-size:14px}
+.nbtab[aria-selected="true"]{border-color:#ffd27a;background:#3a3220;color:#ffd27a;font-weight:700}
+#nbcontent{overflow:auto;min-height:0;padding:4px 4px 10px}
 #ov{position:absolute;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px}
 #ov[hidden],#skip[hidden],#more[hidden]{display:none}
 .white{background:#f3f1ea;color:#2a2620}
@@ -132,12 +137,16 @@ function note(t){if(!S.notes)S.notes=[];if(S.notes.includes(t))return;S.notes.pu
  clearTimeout(toastT);toastT=setTimeout(()=>{el.style.opacity=0;setTimeout(()=>el.hidden=true,400)},2600)}
 /* 死に方と分かれ道（428 のバッドエンド集・極限脱出のフローチャートの簡易版） */
 const ROUTES=[['宴の5日前',['doke','kinoko','well']],['宴の日',['shou','tsumeyoru','@clear']]];
-function routeHtml(){return ROUTES.map(([day,list])=>'<div style="margin-top:10px;color:#ffd27a">'+day+'</div><ul class="nbl">'+
+function routeHtml(){return ROUTES.map(([day,list])=>'<div style="margin-top:8px;color:#ffd27a">'+day+'</div><ul class="nbl">'+
  list.map(k=>{const got=k==='@clear'?S.cleared:S.kinds[k],t=k==='@clear'?'宴の成功':'死に方「'+KINDS[k]+'」';return'<li>'+(got?t:'？？？')+'</li>'}).join('')+'</ul>').join('')}
 $('#nb').addEventListener('click',e=>{e.stopPropagation();if(!S||!$('#ov').hidden)return;
- const items=(S.notes||[]).map(t=>'<li>'+t+'</li>').join('')||'<li>まだ何も書いていない</li>';
- const o=ov('dark','<div class="nbl" style="max-height:82%"><div class="ttl" style="font-size:22px">わかったこと</div><ul class="nbl" style="margin-top:8px">'+items+'</ul>'+
-  '<div class="ttl" style="font-size:22px;margin-top:14px">死に方と分かれ道</div>'+routeHtml()+'</div><button class="sub" id="nbx">閉じる</button>');
+ const found=Object.keys(S.kinds).length+(S.cleared?1:0),o=ov('dark','<div class="nbbook"><div class="ttl" style="font-size:22px">手帳</div>'+
+  '<div class="nbtabs" role="tablist"><button class="nbtab" id="nbfacts" role="tab" aria-selected="true">手がかり <span>'+(S.notes||[]).length+'</span></button>'+
+  '<button class="nbtab" id="nbroutes" role="tab" aria-selected="false">分かれ道 <span>'+found+'/6</span></button></div><div id="nbcontent" role="tabpanel"></div></div><button class="sub" id="nbx">閉じる</button>');
+ const content=o.querySelector('#nbcontent'),facts=o.querySelector('#nbfacts'),routes=o.querySelector('#nbroutes');
+ const show=which=>{const isFacts=which==='facts';facts.setAttribute('aria-selected',String(isFacts));routes.setAttribute('aria-selected',String(!isFacts));
+  content.innerHTML=isFacts?'<div style="color:#aeb8ca;margin-bottom:8px">この人生でわかったこと</div><ul class="nbl">'+((S.notes||[]).map(t=>'<li>'+t+'</li>').join('')||'<li>まだ何も書いていない</li>')+'</ul>':routeHtml()};
+ show('facts');facts.onclick=()=>show('facts');routes.onclick=()=>show('routes');
  o.querySelector('#nbx').onclick=ev=>{ev.stopPropagation();ovOff()}});
 /* つきつける（逆転裁判）: 手帳の「わかったこと」と持ち物から1つ選ぶ */
 let AUTOPICK=null;
@@ -358,8 +367,8 @@ pro_feast:{place:'広間',time:'序章・宴',lines:[
  ['側近','そのとおり。失礼極まりない。我が国を貶めようとする輩がいるのでは'],
  ['王子','こんな庶民のものなど、客人は食べない！ 下げろ！'],
  ['将','失礼'],
- ['','他国の近衛隊長は、使節団の一人に一口食べさせ、自分も一口食べた。'],
- ['将','我が国の古い祝いの皿を、貴国の麦で作られた。見事な皿ですね'],
+ ['','他国の近衛隊長は、近くの使節に皿を勧め、自分も一口食べた。'],
+ ['将','我が国に伝わる古い祝いの料理を、貴国の麦でここまで見事に再現されるとは'],
  ['','広間がざわつく。……このわしが、客の前で恥を。'],
  ['王子','（料理長の耳元で）わしに恥をかかせるのか'],
  ['料理長','……何も知らず、失礼な品を出しました。申し訳ございません']],
@@ -400,7 +409,7 @@ d1_doke:{lines:[['','貴族の顔色が変わった。'],['貴族','料理番風
 d1_deliver:{place:'王子の部屋',lines:[
  ['','……料理番は、頭を下げるもの。わしは壁際に寄って、頭を下げた。'],
  ['','貴族は見向きもせずに通り過ぎた。'],
- ['','……王子のわしが、頭を下げた。形だけだ。形だけだ。'],
+ ['','……王子のわしが、頭を下げた。形だけだ。そう思い込もうとした。'],
  ['','届け先は――王子の部屋。'],
  ['王子','遅い'],
  ['','顔も上げない。'],
@@ -440,11 +449,10 @@ d1_evening:{place:'台所',time:'宴の5日前・夕',lines:[
  next:'d1_skip'},
 d1_skip:{place:'夜の台所',time:'それから3日',lines:[
  ['','――それから、三日が過ぎた。'],
- ['','王族で弟だけが、台所に礼を言いに来た。その帰りの廊下で、わしは弟を笑いものにする自分の姿を見た。'],
+ ['','王族の中で、弟だけが台所に礼を言いに来た。その帰りの廊下で、わしは弟を笑いものにする自分の姿を見た。'],
  ['','料理長は宴の主菜を二つ試し、客の国の祝いの皿に決めた。もう一つの、この国の王家の祝いの皿は、やめになった。'],
  ['','わしがしたのは、麦を挽き、鳥の羽をむしり、火の番をしたことだけだ。'],
- ['','側近が台所に来て、主菜のことを細かく聞いていった。料理長は皿の意味まで丁寧に答えていた。'],
- ['','（縦切りでは、この三日間を省いています）']],
+ ['','側近が台所に来て、主菜のことを細かく聞いていった。料理長は皿の意味まで丁寧に答えていた。']],
  enter:()=>note('宴の主菜の候補は二つあった。やめになったのは、この国の王家の祝いの皿'),
  next:()=>{startDay('feast','feast_morning');return'feast_morning'}},
 
@@ -481,9 +489,9 @@ feast_banquet:{place:'広間',time:'宴の日・昼',lines:[
  ['側近','そのとおり。失礼極まりない。我が国を貶めようとする輩がいるのでは'],
  ['王子','こんな庶民のものなど、客人は食べない！ 下げろ！'],
  ['将','失礼'],
- ['','将は、使節団の一人に一口食べさせた。'],
- ['使節','私は庶民の出ですが、非常によく再現している。今では我が国の王族も好んで食べる料理です。料理長はご存じで出されたのでは？'],
- ['将','（一口食べて）我が国の古い祝いの皿を、貴国の麦で作られた。見事な皿ですね'],
+ ['','将は、近くの使節に皿を勧めた。'],
+ ['使節','私は庶民の出ですが、この料理は昔から祝いの日に食べてきたものです。今では王族も好んでおります。料理長は、よく再現してくださいましたね。'],
+ ['将','（一口食べて）我が国に伝わる古い祝いの料理を、貴国の麦でここまで見事に再現されるとは'],
  ['','広間がざわつく。王子は料理長の耳元でささやいた。'],
  ['王子','……わしに恥をかかせるのか']],
  enter:()=>{S.know.spare=1;note('主菜は「庶民のもの」と下げられる。下げられた後に出せる皿があれば……')},
