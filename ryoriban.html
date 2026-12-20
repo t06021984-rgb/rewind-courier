@@ -10,7 +10,7 @@
 html,body{height:100%;background:#0b0c11;color:#eee8d8;overflow:hidden;overscroll-behavior:none}
 body{font-family:"Hiragino Kaku Gothic ProN","Yu Gothic UI","Noto Sans JP",sans-serif;user-select:none;-webkit-user-select:none}
 button{font:inherit;color:inherit;touch-action:manipulation}
-#app{position:relative;max-width:480px;height:100%;margin:0 auto;display:flex;flex-direction:column;background:#15171f;overflow:hidden}
+#app{position:relative;max-width:480px;height:100%;height:100dvh;margin:0 auto;display:flex;flex-direction:column;background:#15171f;overflow:hidden}
 #hud{display:flex;justify-content:space-between;padding:8px 12px;font-size:14px;background:#0d1018;color:#c9d1e2;white-space:nowrap}
 #hud b{color:#ffd27a}
 #art{flex:0 0 30%;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;transition:background .4s}
@@ -45,6 +45,7 @@ button{font:inherit;color:inherit;touch-action:manipulation}
 .ttl small{display:block;font-size:14px;font-weight:400;color:#c9d1e2;margin-top:6px;letter-spacing:0}
 .hint{margin-top:22px;font-size:13px;color:#8a93a8}
 #game{position:relative;width:300px;height:300px;margin-top:10px}
+@media(max-width:340px){#game{transform:scale(.88);margin:-10px 0}}
 .plate{position:absolute;inset:20px;border-radius:50%;background:radial-gradient(#fbfaf5 55%,#d9d4c6 56%,#efece2 70%,#c9c3b2 72%);box-shadow:0 6px 0 #0006}
 .stain{position:absolute;width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:50%;background:radial-gradient(#7a5a2e,#5a3e1c 60%,#5a3e1c00 72%);cursor:pointer}
 .tbar{width:280px;height:10px;background:#2a3040;border-radius:5px;overflow:hidden;margin-top:8px}
@@ -75,9 +76,10 @@ const AUTO=Q.has('auto');
 const KEY='mkd_ryoriban_slice';
 const clone=o=>JSON.parse(JSON.stringify(o));
 const sleep=ms=>AUTO?Promise.resolve():new Promise(r=>setTimeout(r,ms));
-const KINDS={doke:'貴族に「退け」',kinoko:'庭のキノコ',well:'井戸の底',shou:'将に言い返す',tsumeyoru:'王子に詰め寄る'};
+/* 死に方の題名（428 のバッドエンド名のように、ちょっと笑える名前） */
+const KINDS={doke:'料理番、道を譲らず',kinoko:'キノコは友だち',well:'井戸の底から見た空',shou:'口は災いのもと',tsumeyoru:'鏡の中の目'};
 let S=null, LOG=[], ROUTE=[], FF=null;   // FF: さっきの所まで進むときの選び方の列
-const fresh=()=>({node:'intro',day:'intro',dayStart:'intro',time:'',world:{},snap:{},know:{},notes:[],deaths:0,kinds:{},feastFails:0,seen:{},path:[],replay:null});
+const fresh=()=>({node:'pro_morning',day:'pro',dayStart:'pro_morning',time:'',world:{},snap:{},know:{},notes:[],deaths:0,kinds:{},feastFails:0,seen:{},path:[],replay:null});
 const save=()=>{if(!AUTO)try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 const loadSave=()=>{try{return JSON.parse(localStorage.getItem(KEY))}catch(e){return null}};
 
@@ -109,34 +111,73 @@ let toastT=null;
 function note(t){if(!S.notes)S.notes=[];if(S.notes.includes(t))return;S.notes.push(t);save();LOG.push('  手帳: '+t);
  if(AUTO)return;const el=$('#toast');el.textContent='手帳に書いた：'+t;el.hidden=false;el.style.opacity=1;
  clearTimeout(toastT);toastT=setTimeout(()=>{el.style.opacity=0;setTimeout(()=>el.hidden=true,400)},2600)}
+/* 死に方と分かれ道（428 のバッドエンド集・極限脱出のフローチャートの簡易版） */
+const ROUTES=[['宴の5日前',['doke','kinoko','well']],['宴の日',['shou','tsumeyoru','@clear']]];
+function routeHtml(){return ROUTES.map(([day,list])=>'<div style="margin-top:10px;color:#ffd27a">'+day+'</div><ul class="nbl">'+
+ list.map(k=>{const got=k==='@clear'?S.cleared:S.kinds[k],t=k==='@clear'?'宴の成功':'死に方「'+KINDS[k]+'」';return'<li>'+(got?t:'？？？')+'</li>'}).join('')+'</ul>').join('')}
 $('#nb').addEventListener('click',e=>{e.stopPropagation();if(!S||!$('#ov').hidden)return;
  const items=(S.notes||[]).map(t=>'<li>'+t+'</li>').join('')||'<li>まだ何も書いていない</li>';
- const o=ov('dark','<div class="ttl" style="font-size:24px">手帳 ― わかったこと</div><ul class="nbl" style="margin-top:14px">'+items+'</ul><button class="sub" id="nbx">閉じる</button>');
+ const o=ov('dark','<div class="nbl" style="max-height:82%"><div class="ttl" style="font-size:22px">わかったこと</div><ul class="nbl" style="margin-top:8px">'+items+'</ul>'+
+  '<div class="ttl" style="font-size:22px;margin-top:14px">死に方と分かれ道</div>'+routeHtml()+'</div><button class="sub" id="nbx">閉じる</button>');
  o.querySelector('#nbx').onclick=ev=>{ev.stopPropagation();ovOff()}});
-let waitR=null;
-$('#panel').addEventListener('click',()=>{if(waitR){sfx.tap();const r=waitR;waitR=null;r()}});
+/* つきつける（逆転裁判）: 手帳の「わかったこと」と持ち物から1つ選ぶ */
+let AUTOPICK=null;
+const items=()=>[...(S.notes||[]),...(S.world.spare?['王家の祝いの皿（用意してある）']:[])];
+function resolvePick(p,pick){
+ for(let i=0;i<p.ok.length;i++){const o=p.ok[i];if(!o.keys.some(k=>pick.includes(k)))continue;if(!o.cond||o.cond())return{go:o.go,idx:i};return{no:o.no}}
+ return{wrong:true};
+}
+/* その場面で、まだ使っていない正解のつきつけがあるか（早送りを止める目印） */
+const okKey=(id,i)=>id+'#'+i;
+function newPresent(id,p){return items().some(t=>{const r=resolvePick(p,t);return r.go&&!(S.okUsed||[]).includes(okKey(id,r.idx))})}
+async function present(p){
+ let pick;
+ if(AUTO){pick=items().find(t=>t.includes(AUTOPICK));LOG.push('  つきつけ: '+pick);if(!pick)return{wrong:true}}
+ else{
+  pick=await new Promise(r=>{const o=ov('dark','<div class="ttl" style="font-size:22px">'+p.title+'</div><div class="nbl" id="plist" style="margin-top:12px;display:flex;flex-direction:column;gap:8px"></div><button class="sub" id="px">やめる</button>');
+   const list=o.querySelector('#plist');
+   for(const t of items()){const b=document.createElement('button');b.className='f';b.textContent=t;b.onclick=ev=>{ev.stopPropagation();sfx.tap();ovOff();r(t)};list.appendChild(b)}
+   if(!items().length)list.innerHTML='<div>まだ何も書いていない</div>';
+   o.querySelector('#px').onclick=ev=>{ev.stopPropagation();ovOff();r(null)}});
+  if(!pick)return{cancel:true};
+ }
+ const res=resolvePick(p,pick);res.pick=pick;
+ if(res.no)await say(res.no,'_no');
+ if(res.wrong)await say([WRONG[(S.wrongs=(S.wrongs||0)+1)%WRONG.length]],'_wrong');
+ return res;
+}
+const WRONG=[['','……いや、これは今は関係ない。'],['天使','（小声）それ、今使う？'],['','……違う。何を考えている、わし。'],['天使','（小声）ぶー']];
+let waitR=null,lastTap=0;
+function advance(){const now=Date.now();if(!waitR||now-lastTap<180)return;lastTap=now;sfx.tap();const r=waitR;waitR=null;r()}
+$('#panel').addEventListener('click',advance);$('#art').addEventListener('click',advance);   // 二度押しで2行進まない・絵の所でも進む
 function tap(){if(AUTO)return Promise.resolve();return new Promise(r=>{waitR=r})}
+function showLine([w,t]){$('#name').textContent=w;$('#txt').textContent=t;$('#who').textContent=w&&w!=='料理番'?w:''}
 async function say(lines,id){
  let skipping=false;const sk=$('#skip');
- if(S.seen[id]&&!AUTO){sk.hidden=false;sk.onclick=e=>{e.stopPropagation();skipping=true;if(waitR){const r=waitR;waitR=null;r()}}}else sk.hidden=true;
+ const seen=S.seen[id]||(id==='feast_banquet'&&S.seen.pro_feast);   // 序章で見た宴は、料理番の宴でも飛ばせる
+ if(seen&&!AUTO){sk.hidden=false;sk.onclick=e=>{e.stopPropagation();skipping=true;if(waitR){const r=waitR;waitR=null;r()}}}else sk.hidden=true;
  $('#opts').innerHTML='';
  for(const l of lines){
   if(skipping)break;
-  const[w,t,fx]=l;
-  $('#name').textContent=w;$('#txt').textContent=t;$('#who').textContent=w&&w!=='料理番'?w:'';
+  showLine(l);const fx=l[2];
   if(fx==='crash'){sfx.crash();shake()} if(fx==='bell')sfx.bell();
   $('#more').hidden=false;await tap();$('#more').hidden=true;
  }
+ if(skipping&&lines.length)showLine(lines[lines.length-1]);   // 飛ばしたら、選ぶ前の最後の一行を見せる
  sk.hidden=true;
 }
 function shake(){const a=$('#app');a.classList.remove('shake');void a.offsetWidth;a.classList.add('shake')}
-function choose(list){
+function choose(list,id){
  const vis=list.filter(c=>!c.if||c.if());
- if(AUTO){const want=ROUTE.shift();const c=want&&vis.find(c=>c.t.includes(want));
+ if(id){S.optSeen=S.optSeen||{};const s=S.optSeen[id]=S.optSeen[id]||[];for(const c of vis)if(!s.includes(c.t))s.push(c.t)}
+ if(AUTO){const want=ROUTE.shift();
+  if(want&&want.startsWith('手帳:')){const c=vis.find(c=>c.present);AUTOPICK=want.slice(3);if(c){LOG.push('  選択: '+c.t);return Promise.resolve(c)}}
+  const c=want&&vis.find(c=>c.t.includes(want));
   if(!c){LOG.push('NG 選べない: '+want+' ／ 出ていた: '+vis.map(c=>c.t).join(' | '));report(false);return new Promise(()=>{})}
   LOG.push('  選択: '+c.t);return Promise.resolve(c)}
  return new Promise(r=>{const box=$('#opts');box.innerHTML='';
   for(const c of vis){const b=document.createElement('button');b.className='f'+(c.star?' star':'');b.textContent=c.t;
+   if(c.present)b.style.borderColor='#c9a24a';
    b.onclick=e=>{e.stopPropagation();sfx.tap();box.innerHTML='';r(c)};box.appendChild(b)}})
 }
 function ov(cls,html){const o=$('#ov');o.className=cls;o.innerHTML=html;o.hidden=false;return o}
@@ -151,7 +192,6 @@ async function go(id){
  if(id==='@dish'){FF=null;return dish()}
  if(id==='@end')return ending();
  if(id.startsWith('@die:'))return death(id.slice(5));
- if(id==='@fail')return fail();
  const n=N[id];if(!n){LOG.push('NG 場面がない: '+id);return report(false)}
  if(n.enter)n.enter();
  setScene(n);
@@ -159,17 +199,29 @@ async function go(id){
  if(FF){                                   // さっきの所まで進む: 会話を読まずに前回と同じ選び方をなぞる
   S.seen[id]=true;
   if(!n.choices)return go(val(n.next));
-  const c=FF.length&&n.choices.filter(c=>!c.if||c.if()).find(c=>c.t===FF[0]);
+  const vis=n.choices.filter(c=>!c.if||c.if()),f=FF[0]||'';
+  const pc=vis.find(c=>c.present),os=(S.optSeen||{})[id]||[];
+  // 新しい手が開いた場面では、前回どおりに進まずに止める（死ぬ直前まで飛ばすと、直すべき選択を通り過ぎるため）
+  const fresh=vis.some(c=>!c.present&&!os.includes(c.t))||(pc&&newPresent(id,pc.present));
+  if(!fresh&&f.startsWith('手帳:')){const r=pc&&resolvePick(pc.present,f.slice(3));
+   if(r&&r.go){FF.shift();S.path.push(f);return go(r.go)}}
+  const c=!fresh&&f&&vis.find(c=>c.t===f);
   if(c){FF.shift();S.path.push(c.t);if(c.do)c.do();return go(val(c.go))}
-  FF=null;                                // ここが死ぬ直前の選択。最後の一行だけ見せて選ばせる
+  FF=null;                                // ここで止める。最後の一行だけ見せて選ばせる
+  if(fresh)LOG.push('  ≫ 新しい手があるので止めた');
   await say(lines.slice(-1),'_ff');
  }else await say(lines,id);
  S.seen[id]=true;save();
  if(!n.choices)return go(val(n.next));
- const c=await choose(n.choices);
- S.path.push(c.t);
- if(c.do)c.do();
- return go(val(c.go));
+ for(;;){
+  const c=await choose(n.choices,id);
+  if(c.present){const r=await present(c.present);if(!r.go)continue;
+   S.okUsed=S.okUsed||[];const k=okKey(id,r.idx);if(!S.okUsed.includes(k))S.okUsed.push(k);
+   S.path.push('手帳:'+r.pick);return go(r.go)}
+  S.path.push(c.t);
+  if(c.do)c.do();
+  return go(val(c.go));
+ }
 }
 /* 戻った後: さっきの所まで進むか、朝から自分で進むか */
 async function restart(){
@@ -177,7 +229,7 @@ async function restart(){
  setScene(N[S.dayStart]);
  if(rp&&rp.length){
   $('#name').textContent='天使';$('#txt').textContent='どこから始める？';$('#who').textContent='天使';
-  const c=await choose([{t:'さっきの所まで進む（死ぬ直前の選択まで）'},{t:'朝から自分で進む'}]);
+  const c=await choose([{t:'さっきの所まで進む（新しい手が使える所か、死ぬ直前で止まる）'},{t:'朝から自分で進む'}]);
   if(c.t.startsWith('さっき'))FF=rp.slice();
  }
  S.path=[];
@@ -186,22 +238,28 @@ async function restart(){
 
 /* ===== 死んで戻る・負けて戻る ===== */
 function feastHint(){
- if(S.day!=='feast')return[];
- if(S.feastFails===2)return[['天使','ねえ。あの皿、何回やっても下げられるよ'],['天使','なら、下げられた後に出せる皿があったら？ ……やめになった皿、なかったっけ']];
- if(S.feastFails>=3&&!S.world.spare)return[['天使','もう言っちゃう。朝のうちに料理長に頭を下げて、王家の皿も作ってもらいな'],['天使','理由は言わなくていい。言っても信じてもらえないから。手が足りなきゃ、洗い場の婆さんたちに']];
+ if(S.day!=='feast'||(S.okUsed||[]).includes('feast_morning#0'))return[];   // 王家の皿をもう頼めた人には言わない
+ if(S.feastFails===2)return[['天使','ねえ。あの皿、何回やっても下げられるよ'],['天使','なら、下げられた後に出せる皿があったら？ ……やめになった皿、なかったっけ。手帳、見てごらん']];
+ if(S.feastFails>=3)return[['天使','もう言っちゃう。朝のうちに、手帳の「王家の皿」のことを料理長につきつけな'],['天使','理由は言わなくていい。言っても信じてもらえないから。手が足りなきゃ、洗い場の婆さんたちに']];
  return[];
 }
 const ANGEL={
- doke:f=>S.deaths===1?[['天使','はい、一回目。朝ごはんを届ける前に死んだの、あんたが初めてだよ'],['天使','今のあんたは料理番。道は、譲るものなの']]:[['天使','また？ 頭を下げるだけでしょ']],
+ doke:f=>S.deaths===1?[['天使','はい、一回目。朝ごはんを届ける前に死んだの、あんたが初めてだよ'],['天使','今のあんたは料理番。道は、譲るものなの'],
+  ['天使','死んで覚えたことは、手帳に書いといたから。困ったら「手帳を開いて考える」を選んでごらん']]:[['天使','また？ 手帳、開いてごらんってば']],
  kinoko:f=>f?[['天使','王子のときは毒見がいたもんね'],['天使','謝って戻れば、婆さんは許してくれたと思うよ']]:[['天使','……好きなの？ キノコ']],
  well:f=>f?[['天使','井戸の底、冷たかった？'],['天使','わからないことは聞けばいいの。王子のときは、聞く前に誰かがやってくれてたでしょ']]:[['天使','腰で引くんだってば']],
  shou:f=>f?[['天使','あの将、王族の端くれだよ。料理番が口をきける相手じゃない'],['天使','それに今の……料理長の皿をけなしてたよね']]:[['天使','また言い負かしたくなった？']],
  tsumeyoru:f=>f?[['天使','……自分がしてきた仕打ちを、下から見た気分はどう？']]:[['天使','怒るのはわかる。でも、それじゃ料理長は救えない']],
 };
-async function whiteRoom(lines){
+/* 白い場所。2回目からは「飛ばす」で、助言（must）だけ見て戻れる（決定: 30秒以内・早送り可） */
+async function whiteRoom(lines,must=[]){
  sfx.rewind();
- const o=ov('white','<div class="ovname"></div><div class="ovtxt"></div><div class="hint">タップで進む</div>');
- for(const[w,t]of lines){o.querySelector('.ovname').textContent=w;o.querySelector('.ovtxt').textContent=t;await ovTap(o)}
+ const o=ov('white','<div class="ovname"></div><div class="ovtxt"></div><div class="hint">タップで進む</div>'+
+  (S.deaths>1?'<button class="sub" id="wskip" style="position:absolute;right:14px;bottom:14px;min-width:0;background:#e2ddd0;border-color:#a07a2a;color:#5a4410">≫ 飛ばす</button>':''));
+ let skip=false;const sb=o.querySelector('#wskip');
+ if(sb)sb.onclick=e=>{e.stopPropagation();skip=true;sb.remove();o.click()};
+ for(const[w,t]of lines){if(skip)break;o.querySelector('.ovname').textContent=w;o.querySelector('.ovtxt').textContent=t;await ovTap(o)}
+ if(skip)for(const[w,t]of must){o.querySelector('.ovname').textContent=w;o.querySelector('.ovtxt').textContent=t;await ovTap(o)}
  ovOff();
 }
 /* 死ぬたびに少しずつ進む天使との掛け合い（Hades の作り方）。死んだ回数で決まる */
@@ -215,10 +273,7 @@ const TALK=[null,
 const talk=()=>TALK[S.deaths]||[['天使','はい、おかえり']];
 const DEATH_NOTE={doke:'貴族には道を譲る。料理番は頭を下げるもの',kinoko:'庭のキノコは食べられない',well:'井戸の桶は腰で引く。わからなければ聞く',
  shou:'将は王族の端くれ。料理番が口をきける相手ではない',tsumeyoru:'王子に詰め寄っても、料理長は救えない'};
-function afterLoss(){
- if(S.feastFails>=2&&!S.know.spare){S.know.spare=true;note('主菜は何度でも下げられる。下げられた後に出せる皿があれば……')}
- S.replay=S.path.slice(0,-1);S.world=clone(S.snap);save();hud();
-}
+function afterLoss(){S.replay=S.path.slice(0,-1);S.world=clone(S.snap);save();hud()}
 async function death(kind){
  FF=null;sfx.die();
  S.deaths++;const first=!S.kinds[kind];S.kinds[kind]=(S.kinds[kind]||0)+1;
@@ -226,13 +281,10 @@ async function death(kind){
  if(kind==='doke')S.know.bow=true;
  note(DEATH_NOTE[kind]);
  afterLoss();
- ov('dark','<div class="ovtxt">――暗転――</div>');await sleep(900);
- await whiteRoom([...ANGEL[kind](first),...talk(),...feastHint(),['','……また、この朝だ。']]);
- return restart();
-}
-async function fail(){
- FF=null;S.feastFails++;afterLoss();
- await whiteRoom([['天使','目標には届かなかったね。見てるだけじゃ、何も変わらないよ'],...feastHint(),['','……また、この朝だ。']]);
+ const no=Object.keys(KINDS).indexOf(kind)+1;
+ ov('dark','<div class="ovtxt" style="font-size:15px;color:#c9d1e2">死に方 その'+no+'</div><div class="ttl" style="margin-top:6px">「'+KINDS[kind]+'」</div>');await sleep(1600);
+ const end=[...feastHint(),['','……また、この朝だ。']];
+ await whiteRoom([...ANGEL[kind](first),...talk(),...end],end);
  return restart();
 }
 
@@ -267,12 +319,42 @@ async function ending(){
   '<div class="ovtxt" style="margin-top:18px;font-size:15px">死んだ回数　'+S.deaths+'\n死に方　'+k+' / 5\n宴のやり直し　'+S.feastFails+' 回</div>'+
   '<div class="ovtxt" style="margin-top:16px;font-size:14px;color:#c9d1e2">縦切りはここまで。\nやり直しは気持ちよかったか、死ぬのは笑えたか、\n感想を聞かせてください。</div>'+
   '<button class="big" id="again">もう一度はじめから</button>');
- o.querySelector('#again').onclick=()=>{ovOff();S=fresh();go('intro')};
+ o.querySelector('#again').onclick=()=>{ovOff();S=fresh();go('pro_morning')};
 }
 function report(ok){const d=document.createElement('div');d.id='report';d.textContent=(ok?'結果: 最後まで通った\n':'結果: 途中で止まった\n')+LOG.join('\n');document.body.appendChild(d)}
 
 /* ===== 台本 ===== */
 const N={
+/* 序章（十三機兵・428 の作り方: 同じ宴を、まず王子本人の目で見せる。選択はどちらも王子らしい答え＝Reigns） */
+pro_morning:{place:'王子の部屋',time:'序章・宴の日の朝',lines:[
+ ['','王が病に伏して、三月。'],
+ ['','跡継ぎの座を狙う者は、みな敵だ。'],
+ ['料理番','……殿下、朝餉でございます'],
+ ['王子','遅い'],
+ ['側近','殿下。今宵の宴は、他国の者どもに殿下の器を見せる好機です']],
+ choices:[{t:'「当然だ。次の王が誰か、思い知らせてやる」',go:'pro_feast'},{t:'「妾の子の弟などより、わしが上だと見せてやろう」',go:'pro_feast'}]},
+pro_feast:{place:'広間',time:'序章・宴',lines:[
+ ['','宴が始まった。主菜の大皿が運ばれてくる。'],
+ ['王子','……庶民の食べ物だろう'],
+ ['側近','そのとおり。失礼極まりない。我が国を貶めようとする輩がいるのでは'],
+ ['王子','こんな庶民のものなど、客人は食べない！ 下げろ！'],
+ ['将','失礼'],
+ ['','他国の近衛隊長は、使節団の一人に一口食べさせ、自分も一口食べた。'],
+ ['将','我が国の古い祝いの皿を、貴国の麦で作られた。見事な皿ですね'],
+ ['','広間がざわつく。……このわしが、客の前で恥を。'],
+ ['王子','（料理長の耳元で）わしに恥をかかせるのか'],
+ ['料理長','……何も知らず、失礼な品を出しました。申し訳ございません']],
+ choices:[{t:'「料理長に鞭を。城から追い出せ」',go:'pro_after'},{t:'「その老いぼれを、二度とわしの目に入れるな」',go:'pro_after'}]},
+pro_after:{place:'広間',lines:[
+ ['','料理長が引き立てられていく。台所の入口で、若い料理番がこちらを見ていた。'],
+ ['','……知ったことか。'],
+ ['','弟が、他国の使者と笑っている。妾の子が、媚びおって。'],
+ ['側近','殿下。名誉を取り戻す策がございます。麦を安く買い占めてよいという書状を一枚'],
+ ['','わしは上機嫌で、書状に判を押した。'],
+ ['','――ひと月後。王が死んだ。'],
+ ['','その夜。寝所の闇の中に、誰かが立っていた。'],
+ ['','胸に、冷たいものが入ってきた。','crash']],
+ next:'intro'},
 intro:{place:'白い場所',time:'',lines:[
  ['','暗い。冷たい。……わしは、死んだのか。'],
  ['神様','王子よ。おまえは地獄へ行く'],
@@ -294,10 +376,11 @@ d1_carry:{place:'城の廊下',lines:[
  ['','作り直した朝餉を手に、長い廊下を歩く。'],
  ['','向こうから、貴族の男がやって来る。道の真ん中を、まっすぐに。']],
  choices:[{t:'「退け」',go:'d1_doke'},{t:'「下郎、道を開けよ」',go:'d1_doke'},
-  {t:'壁際に寄って、頭を下げる',star:1,if:()=>S.know.bow,go:'d1_deliver'}]},
+  {t:'手帳を開いて考える',if:()=>S.notes.length,present:{title:'手帳を開いて考える',ok:[{keys:['道を譲る'],go:'d1_deliver'}]}}]},
 d1_doke:{lines:[['','貴族の顔色が変わった。'],['貴族','料理番風情が、誰に向かって口をきいている'],['','衛兵の剣が光った。']],next:'@die:doke'},
 d1_deliver:{place:'王子の部屋',lines:[
- ['','頭を下げると、貴族は見向きもせずに通り過ぎた。'],
+ ['','……料理番は、頭を下げるもの。わしは壁際に寄って、頭を下げた。'],
+ ['','貴族は見向きもせずに通り過ぎた。'],
  ['','……王子のわしが、頭を下げた。形だけだ。形だけだ。'],
  ['','届け先は――王子の部屋。'],
  ['王子','遅い'],
@@ -321,12 +404,8 @@ d1_kinoko:{lines:[['','……うまい。'],['','……'],['','視界が、ぐ�
 d1_apology:{place:'洗い場',lines:[['料理番','……すまなかった'],['婆さん','ふん。わかりゃいいのさ。ほら、皿！']],next:'@dish'},
 d1_dish_after:{place:'洗い場',lines:()=>[
  S.world.dish>=3?['婆さん','……おや。やればできるじゃないか']:['婆さん','遅い！ ……まあ、熱があるにしちゃ上出来かね'],
- ['婆さん','料理長に心配かけるんじゃないよ。赤ん坊のあんたを拾って、ここまで育てた人なんだから'],
- ['','……料理長が、この娘の親代わり。'],
- ['婆さん','そうそう、聞いた？ 側近様ったらね、夜更けによく西の離れへ行くのさ'],
- ['婆さん','弟君のお住まいだよ。何の用だかねえ'],
- ['','……側近が？ わしの側近が、弟のところへ？']],
- enter:()=>{S.world.baa=1;note('料理長は、この娘を拾って育てた親代わり');note('側近が夜更けに、弟の住む西の離れへ通っている（婆さんの噂）')},next:'d1_evening'},
+ ['婆さん','今朝は皿を割ったんだって？ 料理長に心配かけるんじゃないよ。あんたのおしめまで替えた人なんだから']],
+ enter:()=>{S.world.baa=1;note('料理長は、この娘を赤ん坊のころから育てた親代わり')},next:'d1_evening'},
 d1_evening:{place:'台所',time:'宴の5日前・夕',lines:[
  ['','台所に戻ると、芋の籠が待っていた。'],
  ['','刃物など、握ったことがない。'],
@@ -335,7 +414,10 @@ d1_evening:{place:'台所',time:'宴の5日前・夕',lines:[
  ['','料理長は黙って隣に座り、籠の半分を引き受けた。'],
  ['婆さん','料理長、甘やかしすぎだよ'],
  ['料理長','……熱のせいだ'],
- ['','誰も、わしを責めない。']],
+ ['','誰も、わしを責めない。'],
+ ['婆さん','（芋をむきながら）そうそう、聞いた？ 側近様ったらね、夜更けによく西の離れへ行くのさ。弟君のお住まいだよ'],
+ ['','……わしの側近が、弟のところへ？']],
+ enter:()=>note('側近が夜更けに、弟の住む西の離れへ通っている（婆さんの噂）'),
  next:'d1_skip'},
 d1_skip:{place:'夜の台所',time:'それから3日',lines:[
  ['','――それから、三日が過ぎた。'],
@@ -349,10 +431,12 @@ d1_skip:{place:'夜の台所',time:'それから3日',lines:[
 
 feast_morning:{place:'台所',time:'宴の日・朝',lines:()=>[
  ['','宴の日の朝。台所は戦場のようだ。'],
+ ...(S.feastFails?[]:[['天使','（耳元で）今日の目標。宴を成功させて、料理長を守ること。……できる？']]),
  ['料理長','主菜は昼までに仕上げる。おまえは麦を挽け']],
  choices:[{t:'言われたとおり、麦を挽く',go:'feast_banquet'},
-  {t:'料理長に、やめになった王家の皿も作ってほしいと頼む',star:1,if:()=>S.know.spare,go:'feast_ask'}]},
-feast_ask:{lines:[['料理長','……なぜだ']],
+  {t:'手帳を開いて考える',if:()=>!S.world.spare,present:{title:'手帳を開いて考える',ok:[{keys:['候補は二つ','出せる皿','代わりの皿'],cond:()=>S.know.spare,go:'feast_ask',
+   no:[['','王家の祝いの皿……。いや、今それを作らせる理由がない。']]}]}}]},
+feast_ask:{lines:[['料理番','料理長。やめになった王家の祝いの皿も、作らせてください'],['料理長','……なぜだ']],
  choices:[{t:'「宴で、主菜は殿下に下げられる」と打ち明ける',if:()=>!S.world.told,go:'feast_tell'},
   {t:'理由は言えない。ただ、深く頭を下げる',go:'feast_bowcook'}]},
 feast_tell:{lines:[['料理長','……熱がぶり返したか'],['料理長','麦を挽け']],enter:()=>{S.world.told=1;note('未来の話をしても、料理長は信じない')},next:'feast_morning'},
@@ -370,7 +454,7 @@ feast_help:{place:'洗い場',lines:[
  enter:()=>{S.world.spare=1},next:'feast_banquet'},
 feast_banquet:{place:'広間',time:'宴の日・昼',lines:[
  ['','宴が始まった。広間には、他国の使節団。'],
- ['','その中に、あの男がいる。他国の近衛隊長。王族の端くれ。'],
+ ['','その中に、あの男がいる。他国の近衛隊長。'],
  ['','……わしに恥をかかせた男だ。'],
  ['','主菜の大皿が運ばれていく。……あれは。'],
  ['','あの皿だ。わしが「下げろ」と言った、あの皿だ。'],
@@ -383,10 +467,11 @@ feast_banquet:{place:'広間',time:'宴の日・昼',lines:[
  ['将','（一口食べて）我が国の古い祝いの皿を、貴国の麦で作られた。見事な皿ですね'],
  ['','広間がざわつく。王子は料理長の耳元でささやいた。'],
  ['王子','……わしに恥をかかせるのか']],
+ enter:()=>{S.know.spare=1;note('主菜は「庶民のもの」と下げられる。下げられた後に出せる皿があれば……')},
  choices:[{t:'将に言い返す',go:'feast_challenge'},{t:'黙って見ている',go:'feast_silent'},
-  {t:'進み出て、王子に頭を下げる',star:1,if:()=>S.world.spare,go:'feast_bow'}]},
+  {t:'手帳からつきつける',present:{title:'つきつける ― 手帳から選ぶ',ok:[{keys:['王家の祝いの皿（用意'],cond:()=>S.world.spare,go:'feast_bow'}]}}]},
 feast_challenge:{lines:[
- ['料理番','お言葉ですが将軍。この皿はもともと我が国から貴国へ伝わったもの。庶民から王族までが好んで食べる料理などではございません。何かの間違いでは？'],
+ ['料理番','お言葉ですが近衛隊長殿。この皿はもともと我が国から貴国へ伝わったもの。庶民から王族までが好んで食べる料理などではございません。何かの間違いでは？'],
  ['','……言ってから気づいた。これでは、料理長の皿をけなしている。'],
  ['将','この料理は百年前に我が国で生まれ、貴国へ伝わったものです。それに、私は王族の端くれですが、よく好んで食べていましたよ'],
  ['将','……ところで、この国では料理番が客に口をきくのが作法ですか'],
@@ -402,13 +487,12 @@ feast_silent:{lines:[
  ['王子','料理長に鞭を。城から追い出せ'],
  ['','引き立てられていく料理長は、こちらを見なかった。']],
  enter:()=>{note('主菜は必ず「庶民のもの」と下げられ、代わりの皿はない');note('宴の席で、弟が他国の使者と親しげだった')},
- choices:[{t:'王子に詰め寄る',go:'feast_tsume'},{t:'黙っている',go:'feast_lost'}]},
+ choices:[{t:'王子に詰め寄る',go:'feast_tsume'}]},
 feast_tsume:{lines:[
  ['料理番','落ち度はないのに、なぜ追放なのですか！'],
  ['王子','料理番が、わしに口答えか'],
  ['','見下ろす目に、見覚えがあった。毎朝、鏡の中にあった目だ。']],
  next:'@die:tsumeyoru'},
-feast_lost:{lines:[['','料理長は、城を出ていった。'],['','宴は、失敗に終わった。']],next:'@fail'},
 feast_bow:{lines:[
  ['','わしは進み出て、王子の前に膝をついた。'],
  ['料理番','殿下のお言いつけどおり、我が国の皿もご用意しております'],
@@ -419,21 +503,22 @@ feast_bow:{lines:[
  ['将','……見事だ。貴国の料理番は、主の心をよく読む'],
  ['','将が、ちらりとこちらを見た。'],
  ['','宴は成功した。料理長の罰の話は、誰の口にものぼらなかった。'],
- ['','宴の後半。酔った王子に、側近が何かささやいている。王子は上機嫌で、書状に判を押していた。']],
- next:'angel_q'},
+ ['','宴の後半。酔った王子に、側近が何かささやいている。王子は上機嫌で、書状に判を押していた。'],
+ ['','……あの書状。わしが、判を押した書状だ。']],
+ enter:()=>{S.cleared=1},next:'angel_q'},
 angel_q:{place:'夜の台所',time:'宴の日・夜',lines:[['天使','おつかれ。……ひとつ聞くね'],['天使','料理を作っている人の事、考えたことあった？']],
  choices:[{t:'「考える必要などない。料理は出てくるものだ」',go:'angel_not'},
   {t:'「料理長のことなら、少しは」',go:'angel_half'},
   {t:'「考えたこともなかった。皿を洗う者も、麦を挽く者も、水をくむ者も」',go:'angel_yes'}]},
-angel_not:{lines:[['天使','……まだだね'],['天使','もう一回だけ聞くよ']],next:'angel_q'},
+angel_not:{lines:[['天使','……まだだね'],['天使','もう一回、聞くよ']],next:'angel_q'},
 angel_half:{lines:[['天使','料理長だけ？'],['天使','今日、あんたの代わりに手を動かしてくれたのは誰だった？']],next:'angel_q'},
 angel_yes:{lines:[
  ['天使','……うん'],
- ['','――それから、いくつもの季節が過ぎた。'],
- ['','王が亡くなった夜。宴の片付けの最中に、城の鐘が鳴った。','bell'],
+ ['','――それから、ひと月。'],
+ ['','王が亡くなった夜。台所で夜の片付けをしていると、城の鐘が鳴った。','bell'],
  ['下働き','王子様が……！'],
  ['','台所がざわめく。料理長は、手を止めなかった。'],
- ['料理長','明日も朝は早いよ'],
+ ['料理長','……明日も朝は早いぞ'],
  ['','誰も、泣いていなかった。'],
  ['天使','……行くよ。次の人が待ってる'],
  ['神様','ひとつ目だ']],
@@ -446,24 +531,29 @@ function title(){
  const o=ov('dark','<div class="ttl">料理番の人生<small>縦切り（仮の試作）・約15分</small></div>'+
   '<button class="big" id="new">はじめから</button>'+(sv?'<button class="sub" id="cont">つづきから</button>':'')+
   '<div class="hint">文字の欄をタップすると進みます</div>');
- o.querySelector('#new').onclick=()=>{ovOff();S=fresh();go('intro')};
+ o.querySelector('#new').onclick=()=>{ovOff();S=fresh();go('pro_morning')};
  if(sv)o.querySelector('#cont').onclick=()=>{ovOff();S=Object.assign(fresh(),sv);go(S.node.startsWith('@')?S.dayStart:S.node)};
 }
 if(AUTO){
- // さっきの所まで進む（≫）を使いながら、死に方5つと宴の3回を通す
- ROUTE=['すまぬ','退け','さっきの所','頭を下げる','井戸','力まかせ',
+ // 序章 → さっきの所まで進む（≫）と手帳のつきつけを使いながら、死に方5つと宴の3回を通す。
+ // 早すぎるつきつけ（宴の前の「候補は二つ」）と的外れのつきつけ（宴での「道を譲る」）も1回ずつ試す
+ ROUTE=['当然だ','鞭を',
+  'すまぬ','退け','さっきの所','手帳:道を譲る','井戸','力まかせ',
   'さっきの所','くみ方','わしの仕事','食べる',
   'さっきの所','謝る',
-  '麦を挽く','将に言い返す','さっきの所','黙って見ている','詰め寄る',
-  '朝から','頼む','打ち明ける','頼む','頭を下げる','婆さんたち','王子に頭を下げる','考える必要','料理長のこと','考えたこともなかった'];
- S=fresh();go('intro');
+  '手帳:候補は二つ','麦を挽く','将に言い返す',
+  'さっきの所','麦を挽く','黙って見ている','詰め寄る',          // 早送りは、王家の皿を頼める宴の朝で止まる
+  'さっきの所','手帳:候補は二つ','打ち明ける','手帳:候補は二つ','頭を下げる','婆さんたち',
+  '手帳:道を譲る','手帳:王家の祝いの皿（用意','考える必要','料理長のこと','考えたこともなかった'];
+ S=fresh();go('pro_morning');
 }else if(Q.has('shot')){
  S=fresh();S.know={bow:1,spare:1};S.world={spare:1,baa:1};S.deaths=3;S.kinds={doke:1,kinoko:1,shou:1};S.seen={feast_banquet:1};
  S.notes=['貴族には道を譲る。料理番は頭を下げるもの','料理長は、この娘を拾って育てた親代わり','将は王族の端くれ。料理番が口をきける相手ではない'];S.replay=['x'];
  const k=Q.get('shot');
  if(k==='title')title();else if(k==='white')whiteRoom(ANGEL.doke(true));
  else if(k==='notebook'){go('feast_morning');setTimeout(()=>$('#nb').click(),100)}
- else if(k==='restart'){S.dayStart='feast_morning';restart()}else go(k);
+ else if(k==='restart'){S.dayStart='feast_morning';restart()}
+ else if(k==='present'){present(N.feast_banquet.choices[2].present)}else go(k);
 }else title();
 </script>
 </body>
