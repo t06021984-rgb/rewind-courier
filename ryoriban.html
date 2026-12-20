@@ -13,10 +13,16 @@ button{font:inherit;color:inherit;touch-action:manipulation}
 #app{position:relative;max-width:480px;height:100%;height:100dvh;margin:0 auto;display:flex;flex-direction:column;background:#15171f;overflow:hidden}
 #hud{display:flex;justify-content:space-between;padding:8px 12px;font-size:14px;background:#0d1018;color:#c9d1e2;white-space:nowrap}
 #hud b{color:#ffd27a}
-#art{flex:0 0 30%;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;transition:background .4s}
+#art{flex:0 0 32%;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;transition:background .4s;isolation:isolate}
+#sceneart{position:absolute;inset:0;width:100%;height:100%;opacity:.92;pointer-events:none}
+#sceneart .line{fill:none;stroke:#f2d9a0;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;opacity:.76}
+#sceneart .solid{fill:#16141b;opacity:.78}
+#sceneart .glow{fill:#ffd27a;opacity:.2}
+#sceneart .muted{fill:#f2d9a0;opacity:.28}
+#art::after{content:"";position:absolute;inset:auto 0 0;height:38%;background:linear-gradient(transparent,#0b0c1180);z-index:-1;pointer-events:none}
 #place{position:absolute;top:10px;left:12px;font-size:13px;background:#0009;padding:2px 8px;border-radius:4px}
 #who{font-size:40px;font-weight:800;text-shadow:0 3px 0 #0009;letter-spacing:.1em;transition:opacity .2s}
-#note{position:absolute;bottom:6px;right:10px;font-size:11px;color:#fff8}
+#note{position:absolute;bottom:7px;right:10px;font-size:11px;color:#fff9;letter-spacing:.08em}
 #panel{flex:1;display:flex;flex-direction:column;padding:12px 14px 16px;border-top:2px solid #6d7a94;background:#0d1018;min-height:0;position:relative;cursor:pointer}
 #name{color:#ffd27a;font-weight:700;font-size:15px;min-height:22px}
 #txt{font-size:17px;line-height:1.75;white-space:pre-line;overflow:auto}
@@ -59,7 +65,7 @@ button{font:inherit;color:inherit;touch-action:manipulation}
 <div id="app">
   <div id="hud"><span id="time"></span><span><span id="stat"></span><button id="nb">手帳</button></span></div>
   <div id="toast" hidden></div>
-  <div id="art"><span id="place"></span><span id="who"></span><span id="note">絵は仮</span></div>
+  <div id="art"><svg id="sceneart" viewBox="0 0 390 240" preserveAspectRatio="xMidYMid slice" aria-hidden="true"></svg><span id="place"></span><span id="who"></span><span id="note">場面</span></div>
   <div id="panel">
     <div id="name"></div><div id="txt"></div><span id="more" hidden>▼タップ</span>
     <div id="opts"></div>
@@ -97,10 +103,23 @@ document.addEventListener('pointerdown',wake);
 const BG={'白い場所':'linear-gradient(#f3f1ea,#cfcabd)','城の廊下':'linear-gradient(#3b3550,#1d1a27)','王子の部屋':'linear-gradient(#6a3a3a,#2a1616)',
  '洗い場':'linear-gradient(#2f4a4a,#152222)','井戸':'linear-gradient(#34445a,#141b26)','庭':'linear-gradient(#3e5a33,#18240f)',
  '台所':'linear-gradient(#6a4a2a,#2a1c10)','広間':'linear-gradient(#806020,#2b1f0c)','夜の台所':'linear-gradient(#1c2238,#07080e)'};
+// 場所の手がかりを、読み込み不要の小さなSVGで描く。
+const SCENE={
+ '白い場所':'<path class="line" d="M0 175H390M38 175V82q0-34 34-34t34 34v93m212 0V82q0-34 34-34t34 34v93"/><circle class="glow" cx="195" cy="95" r="58"/><path class="line" d="M155 145q40-74 80 0m-64-10h48"/>',
+ '城の廊下':'<path class="line" d="M0 205H390M28 205V73q0-48 48-48t48 48v132m190 0V73q0-48 48-48t48 48v132M124 205V88q0-38 38-38t38 38v117m0 0V88q0-38 38-38t38 38v117"/><path class="solid" d="M0 205h390v35H0z"/><path class="muted" d="M90 205l105-96 105 96z"/>',
+ '王子の部屋':'<path class="line" d="M0 205H390M50 205V60h290v145M65 75h90v85H65zm170 0h90v85h-90z"/><path class="solid" d="M82 205v-44h220v44M0 205h390v35H0z"/><path class="glow" d="M65 75h90v85H65z"/>',
+ '洗い場':'<path class="line" d="M0 202H390M42 91h306v112H42zM54 112h282M74 125v54m62-54v54m62-54v54m62-54v54"/><path class="solid" d="M68 164h254l-18 35H86z"/><circle class="muted" cx="115" cy="145" r="14"/><circle class="muted" cx="194" cy="145" r="14"/><circle class="muted" cx="272" cy="145" r="14"/>',
+ '井戸':'<path class="line" d="M0 205H390M103 205V92h184v113M90 92h210M125 92V62h140v30M195 62V35m-16 0h32"/><ellipse class="solid" cx="195" cy="178" rx="75" ry="27"/><ellipse class="line" cx="195" cy="174" rx="64" ry="19"/><path class="muted" d="M181 109h28v44h-28z"/>',
+ '庭':'<path class="line" d="M0 205H390M0 165q45-40 90 0t90 0 90 0 120 0"/><path class="solid" d="M0 205h390v35H0z"/><path class="line" d="M72 173q-8-58 14-84m-13 44q-33-25-38-48m38 30q34-31 46-52m188 103q-4-43 17-66m-16 36q-27-18-31-39m31 20q27-22 38-43"/><circle class="glow" cx="311" cy="52" r="25"/>',
+ '台所':'<path class="line" d="M0 205H390M40 205V82h310v123M53 104h284M75 82V55h240v27"/><path class="solid" d="M64 158h262v47H64z"/><path class="line" d="M99 158v-32h63v32m74 0v-32h62v32"/><path class="glow" d="M122 122q-18-25 0-42 18 17 0 42m124 0q-18-25 0-42 18 17 0 42"/>',
+ '広間':'<path class="line" d="M0 205H390M30 205V80q0-48 48-48t48 48v125m188 0V80q0-48 48-48t48 48v125M140 205V94q0-40 55-40t55 40v111"/><path class="solid" d="M0 205h390v35H0z"/><ellipse class="muted" cx="195" cy="177" rx="105" ry="26"/><path class="line" d="M93 177h204M122 177v28m146-28v28"/><circle class="glow" cx="195" cy="83" r="14"/>',
+ '夜の台所':'<path class="line" d="M0 205H390M40 205V82h310v123M54 105h282M80 205v-48h230v48"/><path class="solid" d="M0 205h390v35H0z"/><path class="glow" d="M121 124q-18-25 0-42 18 17 0 42m124 0q-18-25 0-42 18 17 0 42"/><circle class="glow" cx="317" cy="48" r="28"/>'
+};
 function setScene(n){
  if(n.time){S.time=n.time}
  $('#time').innerHTML=S.time?'<b>'+S.time+'</b>':'';
  $('#art').style.background=BG[n.place]||'#222';
+ $('#sceneart').innerHTML=SCENE[n.place]||'<path class="line" d="M0 205H390"/><circle class="glow" cx="195" cy="110" r="60"/>';
  $('#place').textContent=n.place||'';$('#place').hidden=!n.place;
  $('#who').textContent='';$('#who').style.color=n.place==='白い場所'?'#2a2620':'#eee8d8';
  hud();
