@@ -15,7 +15,7 @@ button{font:inherit;color:inherit;touch-action:manipulation}
 @keyframes ambient{from{transform:translate3d(-1%,0,0) scale(.98);opacity:.12}to{transform:translate3d(1%,1%,0) scale(1.04);opacity:.2}}
 #hud{position:relative;z-index:1;display:flex;justify-content:space-between;padding:8px 12px;font-size:14px;background:#0d1018;color:#c9d1e2;white-space:nowrap}
 #hud b{color:#ffd27a}
-#art{flex:0 0 32%;position:relative;z-index:1;display:flex;align-items:center;justify-content:center;overflow:hidden;transition:background .4s;isolation:isolate}
+#art{flex:0 0 44%;position:relative;z-index:1;display:flex;align-items:center;justify-content:center;overflow:hidden;transition:background .4s;isolation:isolate}
 #sceneimage{position:absolute;left:0;top:0;width:300%;height:300%;max-width:none;object-fit:fill;filter:brightness(.68) saturate(.86);z-index:0;pointer-events:none}
 #sceneart{position:absolute;inset:0;width:100%;height:100%;opacity:.12;pointer-events:none}
 #portrait{position:absolute;left:2%;right:auto;bottom:0;height:100%;width:48%;max-width:none;object-fit:fill;object-position:center bottom;filter:drop-shadow(0 4px 5px #0008);z-index:2;pointer-events:none}
@@ -222,14 +222,15 @@ async function say(lines,id){
  let skipping=false;const sk=$('#skip');
  const seen=S.seen[id]||(id==='feast_banquet'&&S.seen.pro_feast);   // 序章で見た宴は、料理番の宴でも飛ばせる
  if(seen&&!AUTO){sk.hidden=false;sk.onclick=e=>{e.stopPropagation();skipping=true;if(waitR){const r=waitR;waitR=null;r()}}}else sk.hidden=true;
- $('#opts').innerHTML='';let side='left';
+ $('#opts').innerHTML='';let side='left',previousSpeaker=null,lastSide='left';
  for(const l of lines){
   if(skipping)break;
-  showLine(l,side);side=side==='left'?'right':'left';const fx=l[2];
+  const speaker=l[0]||'料理番';if(previousSpeaker!==null&&speaker!==previousSpeaker)side=side==='left'?'right':'left';
+  showLine(l,side);previousSpeaker=speaker;lastSide=side;const fx=l[2];
   if(fx==='crash'){sfx.crash();shake()} if(fx==='bell')sfx.bell();
   $('#more').hidden=false;await tap();$('#more').hidden=true;
  }
- if(skipping&&lines.length)showLine(lines[lines.length-1],(lines.length-1)%2?'right':'left');   // 飛ばしたら、選ぶ前の最後の一行を見せる
+ if(skipping&&lines.length)showLine(lines[lines.length-1],lastSide);   // 飛ばしたら、選ぶ前の最後の一行を見せる
  sk.hidden=true;
 }
 function shake(){const a=$('#app');a.classList.remove('shake');void a.offsetWidth;a.classList.add('shake')}
