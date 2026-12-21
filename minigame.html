@@ -1,0 +1,474 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>試作 ミニゲーム 洗い場の拍子</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:#0b0c11;color:#eee8d8;overflow:hidden;overscroll-behavior:none}
+body{font-family:"Hiragino Kaku Gothic ProN","Yu Gothic UI","Noto Sans JP",sans-serif;user-select:none;-webkit-user-select:none}
+button{font:inherit;color:inherit;touch-action:manipulation;cursor:pointer}
+#app{position:relative;max-width:480px;height:100%;height:100dvh;margin:0 auto;display:flex;flex-direction:column;background:#15171f;overflow:hidden}
+header{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:#0d1018;font-size:14px;color:#c9d1e2}
+header b{color:#ffd27a}
+#nbBtn{background:#2a2f3d;border:1px solid #4a5268;border-radius:6px;padding:3px 10px;font-size:13px}
+section{display:none;flex:1;flex-direction:column;min-height:0}
+section.on{display:flex}
+/* メニュー */
+#menu{padding:14px;gap:12px;overflow:auto}
+.lead{font-size:14px;line-height:1.7;color:#c9c3b2}
+.card{background:#1e2230;border:1px solid #3a4157;border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.card h2{font-size:18px;color:#ffd27a}
+.card p{font-size:13px;line-height:1.6;color:#cfc8b6}
+.card .best{font-size:13px;color:#9fd29b}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.btn{flex:1;min-width:120px;background:#3b3324;border:1px solid #8a7444;border-radius:8px;padding:11px 8px;font-size:16px;color:#ffe9b8}
+.btn.sub{background:#24293a;border-color:#4a5268;color:#c9d1e2;font-size:14px}
+/* 遊ぶ画面 */
+#game{position:relative;touch-action:none}
+#ghud{display:flex;justify-content:space-between;padding:6px 12px;font-size:14px;background:#11141d}
+#ghud .life{letter-spacing:2px}
+#baa{display:flex;gap:10px;align-items:center;padding:8px 12px;min-height:74px}
+.face{flex:0 0 54px;height:54px;border-radius:50%;background:radial-gradient(circle at 50% 62%,#e8c9a3 0 52%,transparent 53%),radial-gradient(circle at 50% 30%,#6a5f8a 0 60%,transparent 61%);border:2px solid #b9a37a;position:relative;transition:transform .08s}
+.face::after{content:"婆";position:absolute;inset:auto 0 -2px;text-align:center;font-size:11px;color:#3b2d1d;font-weight:700}
+.face.cook{background:radial-gradient(circle at 50% 62%,#e0bb92 0 52%,transparent 53%),radial-gradient(circle at 50% 26%,#f4f1e8 0 58%,transparent 59%)}
+.face.cook::after{content:"長"}
+.face.pop{transform:scale(1.12) rotate(-4deg)}
+#bubble{flex:1;background:#f4ecd8;color:#2a2116;border-radius:10px;padding:7px 10px;font-size:15px;line-height:1.5;min-height:48px;position:relative}
+#bubble::before{content:"";position:absolute;left:-8px;top:18px;border:8px solid transparent;border-right-color:#f4ecd8;border-left:0}
+#bubble.gossip{background:#ffe9a8;box-shadow:0 0 0 2px #ffd27a}
+#stage{flex:1;position:relative;min-height:200px;overflow:hidden;background:radial-gradient(ellipse at 50% 80%,#2d3a46 0%,#1a2029 70%)}
+#tub{position:absolute;left:8%;right:8%;bottom:6%;height:34%;border-radius:0 0 50% 50%/0 0 30% 30%;background:linear-gradient(#5a7d8f,#34505f);opacity:.55}
+.plate{position:absolute;left:50%;top:46%;width:170px;height:170px;margin:-85px 0 0 -85px;border-radius:50%;background:radial-gradient(circle,#fbf8f0 0 48%,#e6dfcc 49% 62%,#f6f2e6 63% 100%);box-shadow:0 6px 14px #0007;transition:transform .35s,opacity .35s}
+.plate.shake{animation:shake .25s}
+.plate.out{transform:translateX(160%) rotate(40deg);opacity:0}
+.plate.broken{background:none;box-shadow:none}
+.half{position:absolute;top:0;width:50%;height:100%;overflow:hidden;transition:transform .6s,opacity .6s}
+.half i{position:absolute;top:0;width:200%;height:100%;border-radius:50%;background:radial-gradient(circle,#fbf8f0 0 48%,#e6dfcc 49% 62%,#f6f2e6 63% 100%)}
+.half.l{left:0}.half.l i{left:0}.half.r{right:0}.half.r i{right:0}
+.plate.broken .half.l{transform:translate(-40px,60px) rotate(-30deg);opacity:.2}
+.plate.broken .half.r{transform:translate(40px,70px) rotate(35deg);opacity:.2}
+.stain{position:absolute;width:30px;height:24px;border-radius:50%;background:radial-gradient(#7a5a2e,#5a3f1d 60%,transparent 70%);transition:opacity .2s,transform .2s}
+.stain.gone{opacity:0;transform:scale(1.8)}
+@keyframes shake{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+#stack{position:absolute;right:8px;top:8px;font-size:12px;color:#cfe3ff;text-align:right;line-height:1.5}
+#judge{position:absolute;left:0;right:0;top:12%;text-align:center;font-size:26px;font-weight:800;pointer-events:none;text-shadow:0 2px 4px #000;opacity:0;transition:opacity .25s}
+#judge.show{opacity:1;transition:none}
+#float{position:absolute;left:0;right:0;bottom:8%;text-align:center;font-size:17px;color:#ffe9b8;pointer-events:none;text-shadow:0 2px 3px #000}
+/* 芋 */
+#lane{position:absolute;left:50%;top:0;bottom:0;width:86px;margin-left:-43px;background:linear-gradient(90deg,transparent,#ffffff0d 20%,#ffffff0d 80%,transparent);display:none}
+#knife{position:absolute;left:12%;right:12%;height:6px;border-radius:3px;background:linear-gradient(90deg,#9aa4b4,#eef2f8,#9aa4b4);box-shadow:0 0 10px #cfe3ff88;display:none}
+#knife::after{content:"包丁";position:absolute;right:-2px;top:-20px;font-size:12px;color:#cfe3ff}
+.note{position:absolute;left:50%;width:46px;height:46px;margin-left:-23px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:800;color:#2a1a08;will-change:transform}
+.note.peel{background:#c9935a;border:3px solid #f2d39b}
+.note.eye{background:#7b5ea8;border:3px solid #d3c0f2;color:#fff;width:38px;height:38px;margin-left:-19px}
+.note.finger{background:#c0392b;border:3px dashed #ffd0c8;color:#fff}
+.note.hit{opacity:0;transform:scale(1.6)!important;transition:opacity .15s,transform .15s}
+.imo{position:absolute;left:50%;border-radius:46% 54% 50% 50%/55% 50% 50% 45%;transition:width .2s,height .2s,margin .2s;box-shadow:0 5px 10px #0008}
+/* 拍の点 */
+#dots{display:flex;justify-content:center;gap:7px;padding:8px 0;background:#11141d}
+.dot{width:28px;height:28px;border-radius:50%;border:2px solid #3a4157;display:flex;align-items:center;justify-content:center;font-size:12px;color:#fff8}
+.dot.beat{border-color:#5d6784}
+.dot.ph{box-shadow:0 0 0 3px #ffd27a88}
+.dot.call{background:#b98f4c;border-color:#ffd27a}
+.dot.target{border-color:#ffd27a;border-style:dashed}
+.dot.ok{background:#e9c15d;border-style:solid}
+.dot.good{background:#7fd37a;border-color:#c9ffc4;border-style:solid}
+.dot.miss{background:#6b2a2a;border-color:#ff7b7b;border-style:solid}
+#banner{padding:10px 12px 14px;text-align:center;background:#0d1018;min-height:118px;display:flex;flex-direction:column;justify-content:center;gap:4px;transition:background .15s}
+#banner .big{font-size:24px;font-weight:800}
+#banner .small{font-size:13px;color:#aab3c6}
+#banner.listen{background:#2a2235}
+#banner.listen .big{color:#d9c2ff}
+#banner.yours{background:#2d2a17}
+#banner.yours .big{color:#ffd27a}
+#banner.flash{background:#4a4020}
+/* 結果 */
+#result{padding:16px;gap:10px;overflow:auto}
+#result h2{font-size:20px;color:#ffd27a}
+#grade{font-size:56px;font-weight:900;text-align:center;line-height:1.1}
+.lines{display:flex;flex-direction:column;gap:6px;font-size:15px;line-height:1.6}
+.lines .who{color:#ffd27a;font-weight:700;margin-right:4px}
+.newnote{background:#2b3b2a;border:1px solid #6fae69;border-radius:8px;padding:8px 10px;font-size:14px;line-height:1.6}
+.stats{font-size:13px;color:#aab3c6;text-align:center}
+/* 手帳 */
+#nb{position:absolute;inset:0;background:#000c;display:none;align-items:center;justify-content:center;z-index:9;padding:16px}
+#nb.on{display:flex}
+#nb .paper{background:#efe5cc;color:#2a2116;border-radius:8px;padding:14px;max-height:80%;overflow:auto;width:100%;font-size:14px;line-height:1.7}
+#nb h3{margin-bottom:6px}
+#nb li{margin-left:1.2em;margin-bottom:4px}
+#cin{position:absolute;inset:0;display:none;align-items:center;justify-content:center;font-size:64px;font-weight:900;color:#ffd27a;text-shadow:0 3px 8px #000;pointer-events:none}
+</style>
+</head>
+<body>
+<div id="app">
+ <header><span>洗い場の拍子 <b>試作</b></span><button id="nbBtn">手帳 <b id="nbCount">0</b></button></header>
+
+ <section id="menu" class="on">
+  <p class="lead">料理番（中身は王子）の下働き。婆さんの仕事歌に<b>拍子を合わせる</b>と、皿も芋も片付き、歌の続きで<b>噂</b>が聞ける。音が出なくても、下の丸い点を見れば遊べる。</p>
+  <div class="card">
+   <h2>皿洗い — 婆さんの拍子</h2>
+   <p>婆さんが皿を「コン、コン」と叩く（聞く番）。次の1小節で、<b>同じ拍子</b>で画面をタップして洗う（あんたの番）。婆さんの番にタップすると「先走り」。皿が3枚割れたら追い出される。約1分。</p>
+   <div class="best" id="bestDish"></div>
+   <div class="row"><button class="btn" data-go="dish">はじめる</button><button class="btn sub" data-skip="dish" hidden>婆さんに任せる</button></div>
+  </div>
+  <div class="card">
+   <h2>芋むき — 包丁の拍子</h2>
+   <p>上から落ちてくる印が<b>包丁の線</b>に重なった瞬間にタップ。<b>皮</b>＝1回、<b>芽</b>＝続けて2回。赤い<b>指</b>は<b>押さない</b>（押すと指を切る、3回で終わり）。空振りすると皮を厚くむいて芋が縮む。約45秒。</p>
+   <div class="best" id="bestImo"></div>
+   <div class="row"><button class="btn" data-go="imo">はじめる</button><button class="btn sub" data-skip="imo" hidden>料理長に任せる</button></div>
+  </div>
+  <p class="lead" style="font-size:12px">「任せる」は一度遊んだ後に出る。前の出来のまま済ませ、噂も前に聞いた分だけ残る（死に戻りで同じ日をやり直すときの飛ばし）。</p>
+  <div class="row"><button class="btn sub" id="reset">記録を消す</button></div>
+ </section>
+
+ <section id="game">
+  <div id="ghud"><span id="hscore">点 0</span><span id="hcombo">続け 0</span><span id="hlife" class="life"></span></div>
+  <div id="baa"><div class="face" id="face"></div><div id="bubble">……</div></div>
+  <div id="stage">
+   <div id="tub"></div>
+   <div id="lane"></div><div id="knife"></div>
+   <div id="stack"></div>
+   <div id="judge"></div>
+   <div id="float"></div>
+   <div id="cin"></div>
+  </div>
+  <div id="dots"></div>
+  <div id="banner"><div class="big" id="bbig">　</div><div class="small" id="bsmall">　</div></div>
+ </section>
+
+ <section id="result">
+  <h2 id="rtitle">結果</h2>
+  <div id="grade">優</div>
+  <div class="stats" id="rstats"></div>
+  <div class="lines" id="rlines"></div>
+  <div id="rnotes" class="lines"></div>
+  <div class="row" style="margin-top:6px"><button class="btn" id="again">もう一度</button><button class="btn sub" id="back">戻る</button></div>
+ </section>
+
+ <div id="nb"><div class="paper"><h3>手帳（わかったこと）</h3><ul id="nbList"></ul><div class="row" style="margin-top:10px"><button class="btn sub" id="nbClose">閉じる</button></div></div></div>
+</div>
+
+<script>
+'use strict';
+const $=s=>document.querySelector(s);
+const Q=new URLSearchParams(location.search);
+const AUTO=Q.get('auto'),BOT=Q.get('bot')||'';
+const STORE='mg_2026_12_21';
+let DATA={best:{},notes:[]};
+try{const d=JSON.parse(localStorage.getItem(STORE)||'null');if(d)DATA=d}catch(e){}
+function save(){try{localStorage.setItem(STORE,JSON.stringify(DATA))}catch(e){}}
+
+/* ===== 音（Web Audio） ===== */
+let AC=null,useCtx=false;
+function clock(){return useCtx?AC.currentTime:performance.now()/1000}
+function live(){return AC&&AC.state==='running'}
+function at(t){return useCtx?t:AC.currentTime+Math.max(0,t-clock())}
+function tone(t,f,d,type,v,f2){if(!live())return;const s=at(t),o=AC.createOscillator(),g=AC.createGain();o.type=type||'triangle';o.frequency.setValueAtTime(f,s);if(f2)o.frequency.exponentialRampToValueAtTime(f2,s+d);g.gain.setValueAtTime(.0001,s);g.gain.exponentialRampToValueAtTime(v||.3,s+.005);g.gain.exponentialRampToValueAtTime(.0001,s+d);o.connect(g).connect(AC.destination);o.start(s);o.stop(s+d+.03)}
+let NB=null;
+function noise(t,d,v,f){if(!live())return;if(!NB){NB=AC.createBuffer(1,AC.sampleRate,AC.sampleRate);const a=NB.getChannelData(0);for(let i=0;i<a.length;i++)a[i]=Math.random()*2-1}
+ const s=at(t),src=AC.createBufferSource(),bp=AC.createBiquadFilter(),g=AC.createGain();src.buffer=NB;bp.type='bandpass';bp.frequency.value=f||2000;bp.Q.value=.8;g.gain.setValueAtTime(v||.3,s);g.gain.exponentialRampToValueAtTime(.0001,s+d);src.connect(bp).connect(g).connect(AC.destination);src.start(s);src.stop(s+d+.03)}
+const SND={
+ call:t=>{tone(t,1480,.14,'triangle',.28);tone(t,740,.06,'square',.05)},
+ tick:(t,acc)=>tone(t,acc?1800:1400,.03,'sine',acc?.09:.05),
+ bass:(t,f)=>tone(t,f||98,.22,'sine',.28),
+ hit:t=>{noise(t,.09,.28,3200);tone(t,1175,.07,'triangle',.16)},
+ good:t=>{noise(t,.09,.3,3600);tone(t,1568,.08,'triangle',.2)},
+ bad:t=>tone(t,190,.16,'sawtooth',.12,120),
+ crash:t=>{noise(t,.6,.55,1600);noise(t+.04,.35,.35,5200);tone(t,300,.3,'square',.06,80)},
+ cut:t=>{tone(t,620,.28,'square',.14,140);noise(t,.05,.2,6000)},
+ peel:t=>{noise(t,.07,.3,5200);tone(t,880,.05,'triangle',.1)},
+ jingle:t=>{[784,988,1175].forEach((f,i)=>tone(t+i*.09,f,.16,'triangle',.18))},
+ sad:t=>{[392,330,262].forEach((f,i)=>tone(t+i*.14,f,.22,'triangle',.16))}
+};
+async function audioStart(){
+ if(AUTO){useCtx=false;return}
+ try{if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();
+  await Promise.race([AC.resume(),new Promise(r=>setTimeout(r,350))]);}catch(e){}
+ useCtx=live();
+}
+
+/* ===== 画面 ===== */
+function show(id){document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id===id))}
+const GRADE=a=>a>=.9?'優':a>=.7?'良':a>=.45?'可':'不可';
+const GCOL={'優':'#ffd27a','良':'#9fd29b','可':'#c9d1e2','不可':'#ff8a7a'};
+function refreshMenu(){
+ const bd=DATA.best.dish,bi=DATA.best.imo;
+ $('#bestDish').textContent=bd?'いちばん良い出来: '+bd.grade+'（'+Math.round(bd.acc*100)+'%）':'';
+ $('#bestImo').textContent=bi?'いちばん良い出来: '+bi.grade+'（'+Math.round(bi.acc*100)+'%）':'';
+ document.querySelector('[data-skip=dish]').hidden=!bd;
+ document.querySelector('[data-skip=imo]').hidden=!bi;
+ $('#nbCount').textContent=DATA.notes.length;
+}
+function addNote(t){if(DATA.notes.includes(t))return false;DATA.notes.push(t);save();$('#nbCount').textContent=DATA.notes.length;return true}
+function say(text,gossip,who){$('#bubble').textContent=text;$('#bubble').classList.toggle('gossip',!!gossip);$('#face').className='face'+(who==='cook'?' cook':'')}
+function popFace(){const f=$('#face');f.classList.add('pop');setTimeout(()=>f.classList.remove('pop'),90)}
+let jT=0;
+function judge(txt,col){const j=$('#judge');j.textContent=txt;j.style.color=col;j.classList.add('show');clearTimeout(jT);jT=setTimeout(()=>j.classList.remove('show'),280)}
+function floatTxt(t){$('#float').textContent=t}
+function banner(cls,big,small){const b=$('#banner');b.className=cls;$('#bbig').textContent=big;$('#bsmall').textContent=small||'　'}
+
+/* ===== 皿洗い：婆さんの拍子（呼びかけと返し） ===== */
+const DISH_V=[
+ {pats:[[0,4],[0,2,4,6],[0,2,4]],lyric:['♪ 皿を洗えば 手が冷える','♪ 冷えた手ほど よく働く','♪ ほら あんたの番だよ'],
+  need:.7,gossip:'料理長はね、あんたを赤ん坊のころに拾って育てたんだよ。おしめまで替えてさ',
+  note:'料理長は、この娘を赤ん坊のころから育てた親代わり（婆さんの歌）'},
+ {pats:[[0,2,3,4],[0,3,4,6],[0,2,4,5,6]],lyric:['♪ 上のお方は 皿を見ぬ','♪ 見ぬが皿には 跡が付く','♪ 跡を落とすは 誰の手か'],
+  need:.7,gossip:'王族で台所に礼を言いに来るのは、弟君だけさ。昨日の汁物、おいしかったってね',
+  note:'王族で台所に礼を言うのは弟だけ（婆さんの歌）'},
+ {pats:[[0,3,6],[0,1,2,4],[0,3,4,6,7]],lyric:['♪ 王子様の 皿の下','♪ 隠した人参 また一本','♪ 洗うあたしは 知っている'],
+  need:.9,gossip:'王子様はね、人参が嫌いで皿の下に隠すのさ。洗い場じゃ、みんな知ってるよ',
+  note:'王子（わし）が皿の下に人参を隠していたことは、洗い場に筒抜けだった（婆さんの機嫌が最高のときだけ歌う）'}
+];
+function buildDish(){
+ const bpm=96,beat=60/bpm,e8=beat/2,bar=beat*4;
+ const ph=[];let b=1;
+ DISH_V.forEach((v,vi)=>{v.pats.forEach((pat,pi)=>{const cs=b*bar,rs=(b+1)*bar;
+  ph.push({vi,pi,pat,cs,rs,lyric:v.lyric[pi],notes:pat.map(s=>({t:rs+s*e8,slot:s,j:null})),early:0,done:false});b+=2});
+  ph.push({inter:true,vi,cs:b*bar,done:false});b+=1});
+ const snd=[];
+ for(let i=0;i<b;i++){for(let k=0;k<4;k++)snd.push({t:i*bar+k*beat,f:t=>SND.tick(t,k===0)});snd.push({t:i*bar,f:t=>SND.bass(t,i%2?131:98)})}
+ ph.forEach(p=>{if(!p.inter)p.pat.forEach(s=>snd.push({t:p.cs+s*e8,f:SND.call,vis:1}))});
+ snd.sort((a,c)=>a.t-c.t);
+ return {kind:'dish',beat,e8,bar,ph,snd,endT:b*bar+.3,score:0,combo:0,maxCombo:0,broken:0,clean:0,so:0,early:0,swing:0,gained:[],verseAcc:[],
+  pts:0,max:DISH_V.reduce((a,v)=>a+v.pats.flat().length*2,0)};
+}
+function dishSetup(G){
+ const st=$('#stage');st.querySelectorAll('.plate,.note,.imo').forEach(e=>e.remove());
+ $('#lane').style.display='none';$('#knife').style.display='none';$('#tub').style.display='';
+ say('♪ さあ、手を動かしな。あたしの拍子をよく聞くんだよ');
+ G.plateEl=null;newPlate(G,G.ph[0]);
+ $('#dots').innerHTML='';for(let i=0;i<8;i++){const d=document.createElement('div');d.className='dot'+(i%2?'':' beat');$('#dots').appendChild(d)}
+ lifeHud(G);
+}
+function newPlate(G,p){
+ if(G.plateEl){const o=G.plateEl;setTimeout(()=>o.remove(),700)}
+ const el=document.createElement('div');el.className='plate';el.innerHTML='<div class="half l"><i></i></div><div class="half r"><i></i></div>';
+ const n=p&&p.pat?p.pat.length:3;el._st=[];
+ for(let i=0;i<n;i++){const s=document.createElement('div');s.className='stain';const a=i/n*6.28+.6,r=28+(i%2)*26;
+  s.style.left=(85+Math.cos(a)*r-15)+'px';s.style.top=(85+Math.sin(a)*r-12)+'px';el.appendChild(s);el._st.push(s)}
+ $('#stage').appendChild(el);G.plateEl=el;
+}
+function lifeHud(G){
+ if(G.kind==='dish')$('#hlife').textContent='割れ '+'●'.repeat(G.broken)+'○'.repeat(Math.max(0,3-G.broken));
+ else $('#hlife').textContent='指 '+'●'.repeat(G.cuts)+'○'.repeat(Math.max(0,3-G.cuts));
+ $('#hscore').textContent='点 '+G.score;$('#hcombo').textContent='続け '+G.combo;
+ $('#stack').textContent=G.kind==='dish'?'きれい '+G.clean+'枚\nまあまあ '+G.so+'枚':'むけた '+(G.done||0)+'個';
+ $('#stack').style.whiteSpace='pre';
+}
+function dishPhase(G,rel){
+ for(const p of G.ph){if(p.inter){if(rel>=p.cs&&rel<p.cs+G.bar)return{p,mode:'inter',x:rel-p.cs};continue}
+  if(rel>=p.cs&&rel<p.rs)return{p,mode:'call',x:rel-p.cs};if(rel>=p.rs&&rel<p.rs+G.bar)return{p,mode:'resp',x:rel-p.rs}}
+ return{p:null,mode:rel<G.bar?'count':'end',x:rel%G.bar};
+}
+function dishUpdate(G,rel){
+ const ph=dishPhase(G,rel),slot=Math.floor(ph.x/G.e8);
+ // 見逃し
+ for(const p of G.ph){if(p.inter)continue;for(const n of p.notes){if(!n.j&&rel>n.t+.17){n.j='miss';G.combo=0;judge('見逃し','#ff8a7a');lifeHud(G)}}
+  if(!p.done&&rel>p.rs+G.bar-.02){p.done=true;dishEval(G,p)}}
+ // 間奏で噂
+ for(const p of G.ph){if(p.inter&&!p.done&&rel>=p.cs){p.done=true;dishVerse(G,p.vi)}}
+ // 表示
+ const dots=$('#dots').children;
+ for(let i=0;i<8;i++){const d=dots[i];let c='dot'+(i%2?'':' beat');
+  if(ph.mode==='call'){if(ph.p.pat.includes(i)&&i<=slot)c+=' call'}
+  else if(ph.mode==='resp'){if(ph.p.pat.includes(i)){const n=ph.p.notes.find(n=>n.slot===i);c+=n.j==='good'?' good':n.j==='ok'?' ok':n.j==='miss'?' miss':' target'}}
+  if((ph.mode==='call'||ph.mode==='resp'||ph.mode==='count')&&i===slot)c+=' ph';
+  d.className=c;d.textContent=(ph.mode==='resp'&&ph.p.pat.includes(i))?'◆':(i%2?'':String(i/2+1))}
+ if(ph.mode!==G.lastMode||ph.p!==G.lastP){
+  if(ph.mode==='call'){banner('listen','婆さんの番','聞いて、点を覚える');say(ph.p.lyric);if(ph.p.pi===0||!G.plateEl||G.plateEl.classList.contains('out')||G.plateEl.classList.contains('broken'))newPlate(G,ph.p)}
+  else if(ph.mode==='resp')banner('yours','あんたの番','同じ拍子でタップ！ ◆の所');
+  else if(ph.mode==='count')banner('listen','いくよ','4つ数えたら始まる');
+  else if(ph.mode==='inter')banner('listen','ひと息','婆さんの歌の続き');
+  G.lastMode=ph.mode;G.lastP=ph.p;
+ }
+ if(ph.mode==='count'){const c=$('#cin');c.style.display='flex';c.textContent=String(Math.min(4,Math.floor(ph.x/G.beat)+1))}else $('#cin').style.display='none';
+ // 婆さんの叩く動き
+ for(const s of G.snd){if(s.vis&&!s.seen&&rel>=s.t){s.seen=1;popFace()}}
+ // ボット（撮影・確認用）
+ if(BOT)dishBot(G,rel,ph);
+ if(rel>G.endT||(G.abort&&rel>G.abort))finish(G);
+}
+function dishTap(G,rel){
+ let best=null,bd=1;
+ for(const p of G.ph){if(p.inter)continue;for(const n of p.notes){if(n.j)continue;const d=Math.abs(rel-n.t);if(d<bd){bd=d;best={n,p}}}}
+ if(best&&bd<=.16){const g=bd<=.075;best.n.j=g?'good':'ok';G.pts+=g?2:1;G.score+=g?100:50;G.combo++;G.maxCombo=Math.max(G.maxCombo,G.combo);
+  (g?SND.good:SND.hit)(clock());judge(g?'良':'可',g?'#7fd37a':'#e9c15d');
+  const el=G.plateEl;if(el){const s=el._st.find(s=>!s.classList.contains('gone'));if(s)s.classList.add('gone')}}
+ else{const ph=dishPhase(G,rel);SND.bad(clock());G.combo=0;G.pts=Math.max(0,G.pts-1);
+  if(ph.mode==='call'){G.early++;ph.p.early++;judge('先走り','#d9c2ff');say('こら！ 今はあたしの番だよ！ 聞きな！')}
+  else{G.swing++;judge('空振り','#ff8a7a');if(G.plateEl){G.plateEl.classList.remove('shake');void G.plateEl.offsetWidth;G.plateEl.classList.add('shake')}}}
+ lifeHud(G);
+}
+function dishEval(G,p){
+ const n=p.notes.length,got=p.notes.reduce((a,x)=>a+(x.j==='good'?1:x.j==='ok'?.6:0),0),acc=got/n;
+ const el=G.plateEl;if(!el)return;
+ if(acc>=.99&&p.early===0){G.clean++;floatTxt('ピカピカ！');el.classList.add('out')}
+ else if(acc>=.4){G.so++;floatTxt('……まあ、いいだろ');el.classList.add('out')}
+ else{G.broken++;el.classList.add('broken');SND.crash(clock());floatTxt('ガシャーン！');judge('割った','#ff8a7a');
+  say(['あーあ！ 一枚いくらすると思ってんだい！','また割った！ 王子様かい、あんたは！','もういい！ 井戸で水でもくんできな！'][Math.min(2,G.broken-1)]);
+  if(G.broken>=3)G.abort=p.rs+G.bar+1.6}
+ setTimeout(()=>floatTxt(''),900);lifeHud(G);
+}
+function dishVerse(G,vi){
+ const v=DISH_V[vi],ps=G.ph.filter(p=>!p.inter&&p.vi===vi);
+ let got=0,n=0;ps.forEach(p=>p.notes.forEach(x=>{n++;got+=x.j==='good'?1:x.j==='ok'?.6:0}));
+ const acc=got/n;G.verseAcc[vi]=acc;
+ if(acc>=v.need&&!G.abort){SND.jingle(clock());say('♪ '+v.gossip,true);if(addNote(v.note))G.gained.push(v.note);else G.gained.push('（前に聞いた）'+v.note)}
+ else if(!G.abort)say(vi===2?'♪ ……（婆さんは鼻歌でごまかした。機嫌が最高なら、続きを歌ってくれそうだ）':'……ふん。調子っぱずれで、歌う気も失せるよ');
+}
+function dishBot(G,rel,ph){
+ for(const p of G.ph){if(p.inter)continue;for(const n of p.notes){if(n.j||n.bot||rel<n.t)continue;n.bot=1;
+  if(BOT==='2'&&(p.vi>0||Math.random()<.5))continue;
+  dishTap(G,n.t+(BOT==='1'?(Math.random()*.06-.03):.1))}}
+ if(BOT==='2'&&ph.mode==='call'&&!ph.p.botE&&ph.x>.5){ph.p.botE=1;dishTap(G,rel)}
+}
+
+/* ===== 芋むき：包丁の拍子（落ちてくる印） ===== */
+// [位置(8分音符で0〜15), 種類] p=皮 e=芽 f=指
+const IMO_P=[
+ [[0,'p'],[2,'p'],[4,'p'],[6,'p'],[8,'p'],[10,'p'],[12,'p'],[14,'p']],
+ [[0,'p'],[2,'p'],[4,'p'],[6,'p'],[8,'p'],[10,'p'],[12,'e'],[13,'e']],
+ [[0,'p'],[2,'p'],[4,'f'],[6,'p'],[8,'p'],[10,'p'],[12,'p'],[14,'p']],
+ [[0,'p'],[1,'p'],[2,'p'],[4,'p'],[6,'p'],[8,'p'],[10,'f'],[12,'e'],[13,'e'],[14,'p']],
+ [[0,'p'],[2,'p'],[3,'p'],[4,'p'],[6,'f'],[8,'e'],[9,'e'],[10,'p'],[12,'f'],[14,'p']],
+ [[0,'p'],[1,'p'],[2,'p'],[3,'p'],[4,'p'],[6,'f'],[8,'p'],[10,'p'],[11,'p'],[12,'p'],[14,'f'],[15,'p']]
+];
+const IMO_TALK=[
+ {at:1,text:'♪ むけば芋でも 白い肌',who:'baa'},
+ {at:2,text:'赤いのは指だよ！ 指まで剥く気かい',who:'baa'},
+ {at:3,gossip:1},
+ {at:5,text:'♪ むいた皮ほど 噂も積もる',who:'baa'}
+];
+const IMO_G={need:.7,text:'そうそう、聞いた？ 側近様ったらね、夜更けによく西の離れへ行くのさ。弟君のお住まいだよ',note:'側近が夜更けに、弟の住む西の離れへ通っている（婆さんの噂・芋むきの最中）'};
+const IMO_B={need:.9,text:'料理長はね、褒めるときは目をそらすのさ。……ほら、今そらしたろ',note:'料理長は、褒めるとき目をそらす（婆さん）'};
+function buildImo(){
+ const bpm=100,beat=60/bpm,e8=beat/2,bar=beat*4,FALL=1.5;
+ const notes=[],pots=[];
+ IMO_P.forEach((pat,i)=>{const s=(1+i*2)*bar;pots.push({i,s,e:s+2*bar,tap:pat.filter(x=>x[1]!=='f').length,hit:0,size:100,done:false});
+  pat.forEach(([sl,ty])=>notes.push({t:s+sl*e8,ty,pot:i,j:null}))});
+ const nP=IMO_P.length,end=(1+nP*2)*bar+.4,snd=[];
+ for(let i=0;i<1+nP*2;i++){for(let k=0;k<4;k++)snd.push({t:i*bar+k*beat,f:t=>SND.tick(t,k===0)});snd.push({t:i*bar,f:t=>SND.bass(t,i%2?110:82)})}
+ return {kind:'imo',beat,e8,bar,FALL,notes,pots,snd,endT:end,score:0,combo:0,maxCombo:0,cuts:0,swing:0,dodge:0,pts:0,
+  max:notes.filter(n=>n.ty!=='f').length*2,gained:[],done:0,talked:{}};
+}
+function imoSetup(G){
+ const st=$('#stage');st.querySelectorAll('.plate,.note,.imo').forEach(e=>e.remove());
+ $('#tub').style.display='none';$('#lane').style.display='block';const k=$('#knife');k.style.display='block';
+ const H=st.clientHeight||300;G.H=H;G.knifeY=Math.round(H*.62);k.style.top=G.knifeY+'px';
+ G.notes.forEach(n=>{const el=document.createElement('div');el.className='note '+({p:'peel',e:'eye',f:'finger'})[n.ty];el.textContent=({p:'皮',e:'芽',f:'指'})[n.ty];el.style.top='-60px';st.appendChild(el);n.el=el});
+ const imo=document.createElement('div');imo.className='imo';st.appendChild(imo);G.imoEl=imo;drawImo(G,G.pots[0]);
+ say('……刃物など、握ったことがない。',false,'cook');
+ $('#dots').innerHTML='';for(let i=0;i<8;i++){const d=document.createElement('div');d.className='dot'+(i%2?'':' beat');$('#dots').appendChild(d)}
+ lifeHud(G);
+}
+function drawImo(G,p){
+ const el=G.imoEl,base=Math.min(120,G.H-G.knifeY-8+40),sz=Math.max(26,base*p.size/100);
+ const peeled=Math.round(p.hit/p.tap*100);
+ el.style.width=sz+'px';el.style.height=(sz*.82)+'px';el.style.marginLeft=(-sz/2)+'px';el.style.top=(G.knifeY+12)+'px';
+ el.style.background='conic-gradient(#f3df9c 0 '+peeled+'%,#8a5a2b '+peeled+'% 100%)';
+}
+function imoUpdate(G,rel){
+ const ph=Math.floor(rel/G.bar),x=rel%G.bar,slot=Math.floor(x/G.e8);
+ for(const n of G.notes){
+  if(!n.j&&rel>n.t+.17){if(n.ty==='f'){n.j='dodge';G.dodge++;floatTxt('指、無事')}else{n.j='miss';G.combo=0;judge('見逃し','#ff8a7a')}lifeHud(G)}
+  if(n.el&&n.el.classList.contains('hit')&&rel>n.t+.25)n.el.style.display='none';
+  else if(n.el&&!n.el.classList.contains('hit')){const y=G.knifeY*(1-(n.t-rel)/G.FALL)-23;
+   if(rel<n.t-G.FALL-.1||y>G.H+30)n.el.style.display='none';else{n.el.style.display='flex';n.el.style.transform='translateY('+(y+60)+'px)'}}}
+ for(const p of G.pots){if(!p.done&&rel>=p.e){p.done=true;G.done++;const lbl=p.size<60?'……芋が、豆になった':p.hit===p.tap?'つるり！':p.hit/p.tap>=.6?'まあまあ':'皮だらけ';floatTxt(lbl);setTimeout(()=>floatTxt(''),800);
+   const nx=G.pots[p.i+1];if(nx)drawImo(G,nx);lifeHud(G)}}
+ // 会話
+ const cur=G.pots.find(p=>rel>=p.s&&rel<p.e);
+ if(cur&&!G.talked[cur.i]){G.talked[cur.i]=1;const t=IMO_TALK.find(t=>t.at===cur.i);
+  if(t&&t.gossip){const acc=imoAcc(G,cur.i);if(acc>=IMO_G.need){SND.jingle(clock());say(IMO_G.text,true);if(addNote(IMO_G.note))G.gained.push(IMO_G.note);else G.gained.push('（前に聞いた）'+IMO_G.note)}else say('（婆さんは何か話したそうだが、あんたの手つきを見て口をつぐんだ）')}
+  else if(t)say(t.text,false,t.who)}
+ // 拍の点
+ const dots=$('#dots').children;for(let i=0;i<8;i++){dots[i].className='dot'+(i%2?'':' beat')+(i===slot&&ph>=0?' ph':'');dots[i].textContent=i%2?'':String(i/2+1)}
+ if(ph<1){banner('listen','いくよ','印が包丁の線に重なったらタップ');const c=$('#cin');c.style.display='flex';c.textContent=String(Math.min(4,Math.floor(x/G.beat)+1))}
+ else{$('#cin').style.display='none';if(G.lastMode!=='play'){banner('yours','むけ！','皮＝1回　芽＝2回　赤い指＝押さない');G.lastMode='play'}}
+ if(BOT)imoBot(G,rel);
+ if(rel>G.endT||(G.abort&&rel>G.abort))finish(G);
+}
+function imoAcc(G,upto){let g=0,n=0;G.notes.forEach(x=>{if(x.pot<=upto&&x.ty!=='f'){n++;g+=x.j==='good'?1:x.j==='ok'?.6:0}});return n?g/n:0}
+function imoTap(G,rel){
+ let best=null,bd=1,fin=null,fd=1;
+ for(const n of G.notes){if(n.j)continue;const d=Math.abs(rel-n.t);if(n.ty==='f'){if(d<fd){fd=d;fin=n}}else if(d<bd){bd=d;best=n}}
+ if(best&&bd<=.16&&!(fin&&fd<bd)){const g=bd<=.075;best.j=g?'good':'ok';G.pts+=g?2:1;G.score+=g?100:50;G.combo++;G.maxCombo=Math.max(G.maxCombo,G.combo);
+  SND.peel(clock());if(g)SND.good(clock());judge(g?'良':'可',g?'#7fd37a':'#e9c15d');best.el.classList.add('hit');
+  const p=G.pots[best.pot];p.hit++;drawImo(G,p)}
+ else if(fin&&fd<=.14){fin.j='cut';G.cuts++;G.combo=0;SND.cut(clock());judge('いてっ！','#ff6b5b');fin.el.classList.add('hit');
+  say(['指は芋じゃないよ！','また切った！ 血で芋が赤くなるじゃないか','……もう包帯で手がまんまるだよ。どきな'][Math.min(2,G.cuts-1)]);
+  if(G.cuts>=3)G.abort=rel+1.4}
+ else{G.swing++;G.combo=0;G.pts=Math.max(0,G.pts-1);SND.bad(clock());judge('厚むき','#ff8a7a');
+  const p=G.pots.find(p=>rel>=p.s-.2&&rel<p.e)||G.pots[0];p.size=Math.max(20,p.size-9);drawImo(G,p)}
+ lifeHud(G);
+}
+function imoBot(G,rel){
+ for(const n of G.notes){if(n.j||n.bot||rel<n.t)continue;n.bot=1;
+  if(n.ty==='f'){if(BOT==='2')imoTap(G,n.t);continue}
+  if(BOT==='2'&&Math.random()<.4)continue;
+  imoTap(G,n.t+(BOT==='1'?(Math.random()*.06-.03):.12))}
+}
+
+/* ===== 進行 ===== */
+let G=null,raf=0,iv=0;
+async function start(kind){
+ await audioStart();
+ G=kind==='dish'?buildDish():buildImo();
+ show('game');
+ G.t0=clock()+.5;G.si=0;
+ (kind==='dish'?dishSetup:imoSetup)(G);
+ const tick=()=>{if(!G||G.over)return;const rel=clock()-G.t0;
+  while(G.si<G.snd.length&&G.snd[G.si].t<rel+.12){const s=G.snd[G.si++];if(s.t>=rel-.05)s.f(G.t0+s.t)}
+  (G.kind==='dish'?dishUpdate:imoUpdate)(G,rel)};
+ G.tick=tick;
+ const loop=()=>{tick();if(G&&!G.over)raf=requestAnimationFrame(loop)};raf=requestAnimationFrame(loop);
+ clearInterval(iv);iv=setInterval(tick,30);
+}
+$('#game').addEventListener('pointerdown',e=>{if(!G||G.over)return;e.preventDefault();const rel=clock()-G.t0;if(rel<G.bar-.2)return;(G.kind==='dish'?dishTap:imoTap)(G,rel)});
+function finish(G0){
+ if(G0.over)return;G0.over=true;clearInterval(iv);cancelAnimationFrame(raf);
+ const acc=Math.max(0,Math.min(1,G0.pts/G0.max)),fail=!!G0.abort,grade=fail?'不可':GRADE(acc);
+ const rec={grade,acc,fail,score:G0.score,maxCombo:G0.maxCombo};
+ if(G0.kind==='imo'&&!fail&&acc>=IMO_B.need)G0.gained.push((addNote(IMO_B.note)?'':'（前に聞いた）')+IMO_B.note);
+ const old=DATA.best[G0.kind];if(!old||(!fail&&acc>old.acc)||old.fail)DATA.best[G0.kind]=fail&&old&&!old.fail?old:rec;save();
+ showResult(G0.kind,rec,G0,false);
+}
+function showResult(kind,rec,G0,skipped){
+ show('result');
+ $('#rtitle').textContent=(kind==='dish'?'皿洗い':'芋むき')+(skipped?'（任せた）':'');
+ const g=$('#grade');g.textContent=rec.grade;g.style.color=GCOL[rec.grade];
+ $('#rstats').textContent=skipped?'前の出来のまま済ませた':
+  (kind==='dish'?'きれい '+G0.clean+'枚・まあまあ '+G0.so+'枚・割れ '+G0.broken+'枚・先走り '+G0.early+'・空振り '+G0.swing:
+   'むけた '+G0.done+'個・指を切った '+G0.cuts+'回・よけた '+G0.dodge+'回・厚むき '+G0.swing)+'　/　'+Math.round(rec.acc*100)+'%・最大続け '+rec.maxCombo;
+ const L=[];
+ if(kind==='dish'){
+  if(rec.fail){L.push(['婆さん','もういい！ 井戸で水でもくんできな！']);L.push(['天使','……井戸。いやな予感しかしない']);L.push(['','（本編なら: 井戸へ行く道が開く。力まかせに引けば、落ちる）'])}
+  else if(rec.grade==='優'){L.push(['婆さん','……おや。あんた、今日は熱があるんじゃなかったのかい']);L.push(['天使','人に合わせるの、生まれて初めてじゃない？'])}
+  else if(rec.grade==='良'){L.push(['婆さん','……おや。やればできるじゃないか'])}
+  else{L.push(['婆さん','遅い！ ……まあ、熱があるにしちゃ上出来かね']);L.push(['天使','あんた、ずっと自分の拍子で生きてきたもんね'])}
+ }else{
+  if(rec.fail){L.push(['料理長','……貸せ']);L.push(['','料理長は黙って隣に座り、籠の半分を引き受けた。']);L.push(['天使','王子のときは、芋は最初から裸で出てきたもんね'])}
+  else if(rec.grade==='優'){L.push(['料理長','……悪くない']);L.push(['','料理長は、目をそらした。'])}
+  else if(rec.grade==='良'){L.push(['料理長','……'] );L.push(['','料理長は黙ってうなずき、自分の籠に戻った。'])}
+  else{L.push(['料理長','……貸せ']);L.push(['','料理長は黙って隣に座り、籠の半分を引き受けた。'])}
+ }
+ $('#rlines').innerHTML=L.map(([w,t])=>'<div>'+(w?'<span class="who">'+w+'</span>':'')+t+'</div>').join('');
+ const gained=skipped?[]:G0.gained;
+ $('#rnotes').innerHTML=gained.length?gained.map(n=>'<div class="newnote">手帳に書いた: '+n+'</div>').join(''):(skipped?'':'<div class="stats">（今回は噂を聞けなかった。拍子が合うほど、婆さんは歌の続きで噂をこぼす）</div>');
+ $('#again').onclick=()=>start(kind);
+ refreshMenu();
+}
+$('#back').onclick=()=>{G=null;show('menu');refreshMenu()};
+document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>start(b.dataset.go));
+document.querySelectorAll('[data-skip]').forEach(b=>b.onclick=()=>{const k=b.dataset.skip;SND.hit&&0;showResult(k,DATA.best[k],null,true)});
+$('#reset').onclick=()=>{DATA={best:{},notes:[]};save();refreshMenu()};
+$('#nbBtn').onclick=()=>{$('#nbList').innerHTML=DATA.notes.length?DATA.notes.map(n=>'<li>'+n+'</li>').join(''):'<li>まだ何もない</li>';$('#nb').classList.add('on')};
+$('#nbClose').onclick=()=>$('#nb').classList.remove('on');
+refreshMenu();
+if(AUTO==='dish'||AUTO==='imo'){DATA={best:{},notes:[]};start(AUTO)}
+</script>
+</body>
+</html>
