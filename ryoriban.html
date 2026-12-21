@@ -214,7 +214,7 @@ $('#panel').addEventListener('click',advance);$('#art').addEventListener('click'
 function tap(){if(AUTO)return Promise.resolve();return new Promise(r=>{waitR=r})}
 function showLine([w,t],side='left'){
  $('#name').textContent=w;$('#txt').textContent=t;$('#who').textContent=w&&w!=='料理番'?w:'';
- const tile=CAST_TILE[w],isAdvisor=w==='側近',isGeneral=w==='将',slot=$('#speakerslot'),cast=$('#castimage'),advisor=$('#advisorimage'),general=$('#generalimage');slot.className='speaker-slot '+side;slot.hidden=!tile&&!isAdvisor&&!isGeneral;advisor.hidden=!isAdvisor;general.hidden=!isGeneral;cast.hidden=!tile;
+ const tile=CAST_TILE[w],isAdvisor=w==='側近',isGeneral=w==='将',slot=$('#speakerslot'),cast=$('#castimage'),advisor=$('#advisorimage'),general=$('#generalimage');slot.className='speaker-slot '+side;slot.hidden=!tile&&!isAdvisor&&!isGeneral;advisor.hidden=!isAdvisor;general.hidden=!isGeneral;cast.hidden=!tile||isAdvisor||isGeneral;
  if(tile){cast.style.left=(-tile[0]*100)+'%';cast.style.top=(-tile[1]*100)+'%'}
  const portrait=$('#portrait');portrait.hidden=!!tile||isAdvisor||isGeneral||['pro_morning','pro_feast','pro_after','intro'].includes(S.node)||S.place==='白い場所';portrait.classList.toggle('portrait-right',side==='right');
 }
