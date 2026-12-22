@@ -50,6 +50,17 @@ button{font:inherit;color:inherit;touch-action:manipulation}
 #toast[hidden]{display:none}
 .nbl{text-align:left;max-width:380px;width:100%;font-size:15px;line-height:1.6}
 .nbl li{margin:0 0 10px 1.2em}
+.nbd{border-bottom:1px solid #2c3446;padding:4px 0}
+.nbd summary{cursor:pointer;min-height:40px;display:flex;align-items:center;color:#ffe6a8;font-size:16px;list-style:none}
+.nbd summary::-webkit-details-marker{display:none}
+.nbd summary::before{content:"▸";color:#ffd27a;margin-right:8px;transition:transform .2s}
+.nbd[open] summary::before{transform:rotate(90deg)}
+.nbd>div{color:#d6dbe6;font-size:14px;padding:0 0 8px 18px}
+.prow{display:flex;gap:6px;flex-shrink:0}
+.prow .f{flex:1;min-height:46px}
+.pmore{flex:0 0 auto;border:1px solid #47536b;border-radius:10px;background:#171c28;color:#aeb8ca;font-size:13px;padding:0 10px}
+.pbody{text-align:left;color:#d6dbe6;font-size:14px;line-height:1.55;padding:2px 8px 6px;flex-shrink:0}
+.pbody[hidden]{display:none}
 .nbbook{width:min(100%,380px);max-height:78%;display:flex;flex-direction:column;align-items:stretch}
 .nbtabs{display:flex;gap:8px;margin:14px 0 10px}
 .nbtab{flex:1;min-height:44px;border:1px solid #47536b;border-radius:9px;background:#171c28;color:#c9d1e2;font-size:14px}
@@ -189,6 +200,24 @@ function setScene(n){
 }
 function hud(){const k=Object.keys(S.kinds).length;$('#stat').innerHTML='死 <b>'+S.deaths+'</b>　死に方 <b>'+k+'/'+Object.keys(KINDS).length+'</b>'}
 /* 手帳: 死んでも消えない「わかったこと」 */
+/* 12-22 見出し化（運用者の決定）: 一覧は短い見出し、本文はタップで開く。判定は本文の文字で行うので本文は変えない */
+const NOTE_HEAD={
+ '料理長は、リタを赤ん坊のころから育てた親代わり':'料理長は親代わり',
+ '側近が夜更けに、弟の住む西の離れへ通っている（婆さんの噂）':'側近と西の離れ（噂）',
+ '宴の主菜の候補は二つあった。やめになったのは、この国の王家の祝いの皿':'主菜の候補は二つ',
+ '未来の話をしても、料理長は信じない':'未来の話は通じない',
+ '宴の主菜は、王子に「庶民のもの」と下げられる':'主菜は下げられる',
+ '用意した皿も、誰かが差し出さなければ出てこない':'差し出す者が要る',
+ '主菜が下げられた後、代わりの皿はどこにもなかった':'代わりの皿がない',
+ '宴の席で、弟が使節団の長と親しげだった':'弟と使節団の長',
+ '貴族には道を譲る。料理番は頭を下げるもの':'貴族には道を譲る',
+ '庭のキノコは食べられない':'庭のキノコ',
+ '井戸の桶は腰で引く。わからなければ聞く':'井戸の桶',
+ '近衛隊長は皇族の端くれ。料理番が口をきける相手ではない':'近衛隊長は皇族',
+ '王子に詰め寄っても、料理長は救えない':'王子に詰め寄っても',
+ '王家の祝いの皿（用意してある）':'王家の祝いの皿（持ち物）'};
+const head=t=>NOTE_HEAD[t]||t;
+const esc=t=>t.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let toastT=null;
 function note(t){if(!S.notes)S.notes=[];if(S.notes.includes(t))return;S.notes.push(t);save();LOG.push('  手帳: '+t);
  if(AUTO)return;const el=$('#toast');el.textContent='手帳に書いた：'+t;el.hidden=false;el.style.opacity=1;
@@ -203,7 +232,7 @@ $('#nb').addEventListener('click',e=>{e.stopPropagation();if(!S||!$('#ov').hidde
   '<button class="nbtab" id="nbroutes" role="tab" aria-selected="false">分かれ道 <span>'+found+'/6</span></button></div><div id="nbcontent" role="tabpanel"></div></div><button class="sub" id="nbx">閉じる</button>');
  const content=o.querySelector('#nbcontent'),facts=o.querySelector('#nbfacts'),routes=o.querySelector('#nbroutes');
  const show=which=>{const isFacts=which==='facts';facts.setAttribute('aria-selected',String(isFacts));routes.setAttribute('aria-selected',String(!isFacts));
-  content.innerHTML=isFacts?'<div style="color:#aeb8ca;margin-bottom:8px">この人生でわかったこと</div><ul class="nbl">'+((S.notes||[]).map(t=>'<li>'+t+'</li>').join('')||'<li>まだ何も書いていない</li>')+'</ul>':routeHtml()};
+  content.innerHTML=isFacts?'<div style="color:#aeb8ca;margin-bottom:8px">この人生でわかったこと<br><span style="font-size:12px">見出しをタップすると詳しく読める</span></div><div class="nbl">'+((S.notes||[]).map(t=>'<details class="nbd"><summary>'+esc(head(t))+'</summary><div>'+esc(t)+'</div></details>').join('')||'<div>まだ何も書いていない</div>')+'</div>':routeHtml()};
  show('facts');facts.onclick=()=>show('facts');routes.onclick=()=>show('routes');
  o.querySelector('#nbx').onclick=ev=>{ev.stopPropagation();ovOff()}});
 /* つきつける（逆転裁判）: 手帳の「わかったこと」と持ち物から1つ選ぶ */
@@ -226,7 +255,13 @@ async function present(p){
  else{
   pick=await new Promise(r=>{const o=ov('dark','<div class="ttl" style="font-size:22px">'+p.title+'</div><div style="color:#aeb8ca;font-size:13px;margin-top:6px">手帳に書いたこと'+(S.world.spare?'や、用意したもの':'')+'から一つ選ぶ。<br>場面に合っていれば、そのとおりに動く</div><div class="nbl" id="plist" style="margin-top:12px;display:flex;flex-direction:column;gap:8px;flex:0 1 auto;min-height:0;overflow-y:auto;max-height:calc(100% - 150px);padding:2px 4px 2px 0"></div><button class="sub" id="px">やめる</button>');
    const list=o.querySelector('#plist');
-   for(const t of items()){const b=document.createElement('button');b.className='f';b.style.flexShrink='0';b.textContent=t;b.onclick=ev=>{ev.stopPropagation();sfx.tap();ovOff();r(t)};list.appendChild(b)}
+   for(const t of items()){const row=document.createElement('div');row.className='prow';
+    const b=document.createElement('button');b.className='f';b.textContent=head(t);b.onclick=ev=>{ev.stopPropagation();sfx.tap();ovOff();r(t)};row.appendChild(b);
+    if(head(t)!==t){const m=document.createElement('button');m.className='pmore';m.textContent='詳しく';m.setAttribute('aria-expanded','false');
+     const body=document.createElement('div');body.className='pbody';body.textContent=t;body.hidden=true;
+     m.onclick=ev=>{ev.stopPropagation();body.hidden=!body.hidden;m.setAttribute('aria-expanded',String(!body.hidden));m.textContent=body.hidden?'詳しく':'閉じる'};
+     row.appendChild(m);list.appendChild(row);list.appendChild(body)}
+    else list.appendChild(row)}
    if(!items().length)list.innerHTML='<div>まだ何も書いていない</div>';
    o.querySelector('#px').onclick=ev=>{ev.stopPropagation();ovOff();r(null)}});
   if(!pick)return{cancel:true};
