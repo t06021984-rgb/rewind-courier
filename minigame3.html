@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>試作 ミニゲーム v3 こする皿洗い・くるくる芋むき</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:#0b0c11;color:#eee8d8;overflow:hidden;overscroll-behavior:none}
+body{font-family:"Hiragino Kaku Gothic ProN","Yu Gothic UI","Noto Sans JP",sans-serif;user-select:none;-webkit-user-select:none}
+button{font:inherit;color:inherit;touch-action:manipulation;cursor:pointer}
+#app{position:relative;max-width:480px;height:100%;height:100dvh;margin:0 auto;display:flex;flex-direction:column;background:#15171f;overflow:hidden}
+header{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:#0d1018;font-size:14px;color:#c9d1e2}
+header b{color:#ffd27a}
+.hb{background:#2a2f3d;border:1px solid #4a5268;border-radius:6px;padding:3px 10px;font-size:13px}
+section{display:none;flex:1;flex-direction:column;min-height:0}
+section.on{display:flex}
+#menu{padding:14px;gap:12px;overflow:auto}
+.lead{font-size:14px;line-height:1.7;color:#c9c3b2}
+.card{background:#1e2230;border:1px solid #3a4157;border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.card h2{font-size:18px;color:#ffd27a}
+.card p{font-size:13px;line-height:1.6;color:#cfc8b6}
+.best{font-size:13px;color:#9fd29b}
+.btn{background:#3b3324;border:1px solid #8a7444;border-radius:8px;padding:11px 8px;font-size:16px;color:#ffe9b8}
+.btn.sub{background:#24293a;border-color:#4a5268;color:#c9d1e2;font-size:14px}
+#game{position:relative;touch-action:none}
+#ghud{display:flex;justify-content:space-between;padding:6px 12px;font-size:14px;background:#11141d}
+#ghud b{color:#ffd27a}
+#stage{flex:1;position:relative;min-height:300px;overflow:hidden;background:radial-gradient(ellipse at 50% 60%,#3a3f47 0%,#1a1d24 75%)}
+#stage.shake{animation:shake .3s}
+@keyframes shake{20%{transform:translate(-6px,3px)}50%{transform:translate(6px,-3px)}80%{transform:translate(-3px,2px)}}
+#cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#bubble{position:absolute;left:10px;right:10px;top:8px;background:#f4ecd8;color:#2a2116;border-radius:10px;padding:6px 10px;font-size:15px;line-height:1.45;z-index:5;pointer-events:none}
+#bubble.gossip{background:#ffe9a8;box-shadow:0 0 0 2px #ffd27a}
+#bubble:empty{display:none}
+#bubble small{display:block;font-size:12px;color:#6b5a3a}
+#toast{position:absolute;left:10px;right:10px;bottom:10px;background:#3a3220f0;border:1px solid #ffd27a;border-radius:8px;padding:7px 10px;font-size:13px;color:#ffe6a8;z-index:6;pointer-events:none;transition:opacity .4s}
+#toast[hidden]{display:none}
+#pop{position:absolute;left:0;right:0;top:42%;text-align:center;font-size:30px;font-weight:700;color:#ffd27a;text-shadow:0 2px 6px #000;pointer-events:none;z-index:4;opacity:0;transition:opacity .25s}
+#meter{height:10px;margin:6px 12px 8px;background:#262a36;border-radius:5px;overflow:hidden}
+#meter i{display:block;height:100%;width:0;background:#9fd29b;transition:width .1s}
+#result{padding:16px;gap:12px;overflow:auto}
+#result h2{color:#ffd27a;font-size:20px}
+#result .lines{font-size:15px;line-height:1.8}
+#result .baa{background:#f4ecd8;color:#2a2116;border-radius:10px;padding:10px 12px;font-size:15px;line-height:1.6}
+#report{white-space:pre;font-size:11px}
+</style>
+</head>
+<body>
+<div id="app">
+ <header><span>試作 <b>ミニゲーム v3</b></span><button class="hb" id="back" hidden>やめる</button></header>
+ <section id="menu" class="on">
+  <p class="lead">試作3（12-23）。洗い場の手仕事を、リズムではなく<b>指でこする・なぞる</b>形にした版です。上手にやると、婆さんが噂をこぼします。それぞれ約50秒。</p>
+  <div class="card"><h2>皿洗い — こすって落とす</h2>
+   <p>皿の汚れを指でこする。<b>油</b>はひとこすりで落ちる。黒い<b>焦げ</b>は、その場で<b>往復</b>させないと落ちない。<b>ヒビ</b>の上を速くこすると皿が割れる。</p>
+   <div class="best" id="bestScrub"></div>
+   <button class="btn" data-go="scrub">皿を洗う</button></div>
+  <div class="card"><h2>芋むき — 途切れずにくるくる</h2>
+   <p>芋のふちを、指を離さずに円くなぞってむく。<b>速すぎる</b>と皮が切れる。<b>芽</b>の手前の黄色い所はゆっくり（急ぐと刃が引っかかって切れる）。内側に入りすぎると<b>厚むき</b>で芋が減る。皮を一本のままむき切れたら上出来。</p>
+   <div class="best" id="bestPeel"></div>
+   <button class="btn" data-go="peel">芋をむく</button></div>
+ </section>
+ <section id="game">
+  <div id="ghud"><span id="gl"></span><span id="gr"></span></div>
+  <div id="meter"><i></i></div>
+  <div id="stage"><canvas id="cv"></canvas><div id="bubble"></div><div id="pop"></div><div id="toast" hidden></div></div>
+ </section>
+ <section id="result">
+  <h2 id="rt"></h2><div class="lines" id="rl"></div><div class="baa" id="rb"></div>
+  <button class="btn" id="again">もう一回</button><button class="btn sub" id="tomenu">えらび直す</button>
+ </section>
+</div>
+<script>
+'use strict';
+const $=s=>document.querySelector(s);
+const Q=new URLSearchParams(location.search),AUTO=Q.get('auto');
+const LOG=[];
+const cv=$('#cv'),cx=cv.getContext('2d');
+let W=0,H=0,DPR=1;
+function fit(){const r=$('#stage').getBoundingClientRect();DPR=Math.min(2,window.devicePixelRatio||1);W=r.width;H=r.height;cv.width=W*DPR;cv.height=H*DPR;cx.setTransform(DPR,0,0,DPR,0,0)}
+function show(id){document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id===id));$('#back').hidden=id!=='game'}
+/* 音（なくても遊べる。鳴らすのは小さな合図だけ） */
+let AC=null;function snd(f,d=.08,type='square',v=.05){if(AUTO)return;try{AC=AC||new AudioContext();const o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.value=f;g.gain.value=v;o.connect(g);g.connect(AC.destination);const t=AC.currentTime;g.gain.exponentialRampToValueAtTime(.0001,t+d);o.start(t);o.stop(t+d)}catch(e){}}
+let bubT=null,gossipUntil=0;function say(t,gossip=false,ms=2600){if(!gossip&&performance.now()<gossipUntil){LOG.push('  （噂の間は出さない）'+t);return}if(gossip)gossipUntil=performance.now()+ms;const b=$('#bubble');b.className=gossip?'gossip':'';b.innerHTML='<small>洗い場の婆さん</small>'+t;clearTimeout(bubT);bubT=setTimeout(()=>{b.innerHTML=''},ms);LOG.push('  婆さん: '+t)}
+let toT=null;function toast(t){const e=$('#toast');e.textContent=t;e.hidden=false;e.style.opacity=1;clearTimeout(toT);toT=setTimeout(()=>{e.style.opacity=0;setTimeout(()=>e.hidden=true,400)},2800);LOG.push('  '+t)}
+let popT=null;function pop(t,c='#ffd27a'){const e=$('#pop');e.textContent=t;e.style.color=c;e.style.opacity=1;clearTimeout(popT);popT=setTimeout(()=>e.style.opacity=0,700)}
+function shake(){const s=$('#stage');s.classList.remove('shake');void s.offsetWidth;s.classList.add('shake')}
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const BEST=JSON.parse(localStorage.getItem('mg3best')||'{}');
+function saveBest(){localStorage.setItem('mg3best',JSON.stringify(BEST));menuBest()}
+function menuBest(){$('#bestScrub').textContent=BEST.scrub?'これまでの最高: ピカピカ '+BEST.scrub+'枚':'';$('#bestPeel').textContent=BEST.peel?'これまでの最高: 一本むき '+(BEST.peelOne||0)+'個（むいた '+BEST.peel+'）':''}
+menuBest();
+
+/* 噂（上手にやった褒美。手帳に書かれる。本編の「噂の網」の入口） */
+const GOSSIP={   // 12-23 試遊を受けて: 皿は「割らずに続けて」の枚数、芋は「一本むき」の数で出す。3つ目は上手な人向け
+ scrub:[{at:3,t:'料理長はね、あんたを赤ん坊のころに拾って育てたんだよ',note:'料理長は、リタを赤ん坊のころから育てた親代わり'},
+        {at:5,t:'王子様はね、人参が嫌いで皿の下に隠すのさ。洗い場じゃ、みんな知ってるよ',note:'王子（余）が皿の下に人参を隠していたことは、洗い場に筒抜けだった'},
+        {at:8,t:'王族で台所に礼を言いに来るのはね、弟君だけさ。昨日の汁物もうまかったって',note:'王族で台所に礼を言いに来るのは、弟だけ'}],
+ peel:[{at:1,t:'そうそう、聞いた？ 側近様ったらね、夜更けによく西の離れへ行くのさ。弟君のお住まいだよ',note:'側近が夜更けに、弟の住む西の離れへ通っている（婆さんの噂）'},
+       {at:3,t:'料理長はね、褒めるときは目をそらすのさ。……ほら、今そらしたろ',note:'料理長は、褒めるとき目をそらす'},
+       {at:5,t:'ここだけの話、料理長は宴の主菜を二つこしらえて、一つはやめたんだってさ。やめたのは王家の祝いの皿だよ',note:'宴の主菜の候補は二つあった。やめになったのは、この国の王家の祝いの皿'}]};
+
+/* ===== 共通の進行 ===== */
+const TIME=50;
+let G=null,raf=0,last=0,G_iv=0;
+function start(kind){
+ show('game');fit();G={kind,t0:performance.now(),left:TIME,over:false,down:false,stats:{},gossip:0};
+ LOG.push('→ '+(kind==='scrub'?'皿洗い':'芋むき'));
+ (kind==='scrub'?Scrub:Peel).init();
+ last=performance.now();cancelAnimationFrame(raf);clearInterval(G_iv);
+ if(AUTO)G_iv=setInterval(()=>loop(performance.now()),16);else raf=requestAnimationFrame(loop);   // 検査の headless では rAF が進まないのでタイマーで回す
+ if(AUTO)Bot.start(kind);
+}
+function loop(now){
+ const dt=Math.min(.05,(now-last)/1000);last=now;
+ if(!G||G.over)return;
+ G.left=Math.max(0,TIME-(now-G.t0)/1000);
+ const M=G.kind==='scrub'?Scrub:Peel;
+ M.update(dt,now);M.draw(now);
+ $('#gr').innerHTML='のこり <b>'+Math.ceil(G.left)+'</b> 秒';
+ if(G.left<=0){finish();return}
+ if(!AUTO)raf=requestAnimationFrame(loop);
+}
+function finish(){
+ G.over=true;Bot.stop();clearInterval(G_iv);const M=G.kind==='scrub'?Scrub:Peel;const r=M.result();
+ $('#rt').textContent=r.title;$('#rl').innerHTML=r.lines.join('<br>')+((G.heard||[]).length?'<div style="margin-top:10px;color:#ffd27a">聞けた噂</div>'+G.heard.map(t=>'<div style="font-size:14px;color:#e8dcc0">「'+t+'」</div>').join(''):'');$('#rb').textContent='婆さん「'+r.baa+'」';
+ LOG.push('結果: '+r.lines.join(' ／ ').replace(/<[^>]+>/g,''));
+ show('result');
+ if(AUTO){const d=document.createElement('div');d.id='report';d.textContent='結果: 最後まで通った\n'+LOG.join('\n');document.body.appendChild(d)}
+}
+function gossipCheck(count){
+ G.got=G.got||{};G.heard=G.heard||[];const list=GOSSIP[G.kind];
+ list.forEach((g,i)=>{if(G.got[i]||count<g.at)return;G.got[i]=1;G.gossip++;G.heard.push(g.t);say(g.t,true,5200);toast('手帳に書いた：'+g.note);snd(880,.15,'sine',.06)})
+}
+/* 入力（指の位置は stage の CSS px） */
+function pt(e){const r=cv.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top,t:e.timeStamp||performance.now()}}   // 12-23: getCoalescedEvents の点はそれぞれの時刻を持つ
+cv.addEventListener('pointerdown',e=>{if(!G||G.over)return;cv.setPointerCapture(e.pointerId);G.down=true;(G.kind==='scrub'?Scrub:Peel).down(pt(e))});
+cv.addEventListener('pointermove',e=>{if(!G||G.over||!G.down)return;const es=e.getCoalescedEvents?e.getCoalescedEvents():[e];for(const c of (es.length?es:[e]))(G.kind==='scrub'?Scrub:Peel).move(pt(c))});
+const up=e=>{if(!G||G.over||!G.down)return;G.down=false;(G.kind==='scrub'?Scrub:Peel).up()};
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+
+/* ===== 皿洗い: こすって落とす =====
+   油(hp1): どうこすっても落ちる。焦げ(hp3): その場で往復した直後だけよく落ちる（ゴシゴシ）。
+   ヒビ: ブラシが触れている間に速く動かすと負担がたまり、たまり切ると割れる。 */
+const Scrub={
+ init(){this.n=0;this.clean=0;this.broke=0;this.streak=0;this.hint={};this.next();$('#gl').innerHTML='ピカピカ <b>0</b> 枚';
+  say('こすって落とすんだよ。指でゴシゴシ。……王子様みたいに、ちょいと撫でるだけじゃ落ちないよ',false,3800)},
+ next(){
+  this.n++;const R=Math.min(W*.42,H*.36);this.R=R;this.cx=W/2;this.cy=H*.56;this.cs=Math.max(6,Math.round(R/22));
+  const cs=this.cs,N=Math.ceil(2*R/cs);this.N=N;this.hp=new Float32Array(N*N);this.ty=new Uint8Array(N*N);this.crack=new Uint8Array(N*N);
+  this.strain=0;this.dirP=null;this.rev=0;this.state='play';this.doneAt=0;this.cracks=[];
+  const lvl=this.n,blobs=[];
+  const oil=lvl===1?4:3+Math.floor(Math.random()*2),burnt=lvl===1?0:lvl===2?1:lvl===3?1:2,crack=lvl>=3?1:0;
+  for(let i=0;i<oil;i++)blobs.push({k:1,r:R*rnd(.18,.3)});
+  for(let i=0;i<burnt;i++)blobs.push({k:2,r:R*rnd(.12,.17)});
+  for(const b of blobs){const a=rnd(0,Math.PI*2),d=rnd(0,R*.62);b.x=this.cx+Math.cos(a)*d;b.y=this.cy+Math.sin(a)*d}
+  for(let j=0;j<N;j++)for(let i=0;i<N;i++){const x=this.cx-R+(i+.5)*cs,y=this.cy-R+(j+.5)*cs;if(Math.hypot(x-this.cx,y-this.cy)>R*.86)continue;
+   for(const b of blobs){const d=Math.hypot(x-b.x,y-b.y)/b.r+Math.sin(x*.21+y*.17)*.12;if(d<1){const k=j*N+i;if(b.k===2){this.ty[k]=2;this.hp[k]=3}else if(this.ty[k]!==2){this.ty[k]=1;this.hp[k]=Math.max(this.hp[k],1)}}}}
+  if(crack){const a=rnd(0,Math.PI*2),pts=[];let x=this.cx+Math.cos(a)*R*.95,y=this.cy+Math.sin(a)*R*.95;const ia=a+Math.PI+rnd(-.4,.4);
+   for(let s=0;s<7;s++){pts.push([x,y]);x+=Math.cos(ia+rnd(-.7,.7))*R*.1;y+=Math.sin(ia+rnd(-.7,.7))*R*.1}
+   this.cracks=pts;for(let s=0;s<pts.length-1;s++)for(let u=0;u<=1;u+=.1){const px=pts[s][0]+(pts[s+1][0]-pts[s][0])*u,py=pts[s][1]+(pts[s+1][1]-pts[s][1])*u;
+    for(let dj=-1;dj<=1;dj++)for(let di=-1;di<=1;di++){const i=Math.floor((px-this.cx+R)/cs)+di,j=Math.floor((py-this.cy+R)/cs)+dj;if(i>=0&&j>=0&&i<N&&j<N)this.crack[j*N+i]=1}}}
+  this.total=0;for(let k=0;k<N*N;k++)this.total+=this.hp[k];
+  if(burnt&&!this.hint.burnt){this.hint.burnt=1;setTimeout(()=>G&&!G.over&&say('黒いのは焦げ。撫でても落ちないよ。その場で、行ったり来たり！'),900)}
+  if(crack&&!this.hint.crack){this.hint.crack=1;say('おや、ヒビがある。そこはそうっとだよ。割ったら、あんたの給金から引くからね',false,3200)}
+  this.bornAt=performance.now();
+  LOG.push('  皿'+this.n+': 油'+oil+' 焦げ'+burnt+(crack?' ヒビ':''));
+ },
+ down(p){this.lp=p;this.dirP=null;this.hist=[{t:p.t,L:0}];this.L=0},
+ move(p){
+  if(this.state!=='play'){this.lp=p;return}
+  if(!this.hist)this.down(p);
+  const l=this.lp;this.lp=p;if(!l)return;const dx=p.x-l.x,dy=p.y-l.y,dist=Math.hypot(dx,dy);if(dist<.5)return;
+  this.L+=dist;this.hist.push({t:p.t,L:this.L});while(this.hist.length>2&&p.t-this.hist[0].t>70)this.hist.shift();
+  const h0=this.hist[0],sp=(this.L-h0.L)/Math.max(16,p.t-h0.t);       // px/ms（直近70msの平均）
+  // 往復の検出: 直前の向きとほぼ逆を向いたら「ゴシゴシ」の力が満ちる
+  const ux=dx/dist,uy=dy/dist;
+  if(this.dirP){const dot=ux*this.dirP[0]+uy*this.dirP[1];if(dot<-.35)this.rev=1}
+  this.dirP=this.dirP?[this.dirP[0]*.6+ux*.4,this.dirP[1]*.6+uy*.4]:[ux,uy];const m=Math.hypot(...this.dirP);this.dirP=[this.dirP[0]/m,this.dirP[1]/m];
+  const br=this.R*.15,cs=this.cs,N=this.N,steps=Math.ceil(dist/4);let onCrack=false,onBurnt=false;
+  for(let s=1;s<=steps;s++){const x=l.x+dx*s/steps,y=l.y+dy*s/steps;
+   const i0=Math.floor((x-br-this.cx+this.R)/cs),i1=Math.floor((x+br-this.cx+this.R)/cs),j0=Math.floor((y-br-this.cy+this.R)/cs),j1=Math.floor((y+br-this.cy+this.R)/cs);
+   for(let j=Math.max(0,j0);j<=Math.min(N-1,j1);j++)for(let i=Math.max(0,i0);i<=Math.min(N-1,i1);i++){
+    const cx0=this.cx-this.R+(i+.5)*cs,cy0=this.cy-this.R+(j+.5)*cs;if(Math.hypot(cx0-x,cy0-y)>br)continue;const k=j*N+i;
+    if(this.crack[k])onCrack=true;
+    if(this.hp[k]<=0)continue;
+    if(this.ty[k]===2){onBurnt=true;this.hp[k]-=this.rev>.05?.09*this.rev:.004}else this.hp[k]-=.085;
+    if(this.hp[k]<0)this.hp[k]=0}}
+  if(onBurnt&&this.rev<.05){this.noRev=(this.noRev||0)+dist;if(this.noRev>300&&!this.hint.rev){this.hint.rev=1;say('撫でてるだけじゃないか。焦げの上で、短く行ったり来たり！')}}
+  if(onCrack&&sp>1.3){this.strain+=(sp-1.3)*.05*dist/10;if(!this.hint.fast&&this.strain>.35){this.hint.fast=1;say('ヒビの上で暴れるんじゃないよ！',false,1800)}}
+  if(this.strain>=1)this.breakPlate();
+ },
+ up(){this.lp=null;this.dirP=null;this.hist=null},
+ breakPlate(){this.state='broken';this.broke++;this.streak=0;$('#gl').innerHTML='ピカピカ <b>'+this.clean+'</b> 枚（続けて 0）';this.doneAt=performance.now();shake();snd(140,.3,'sawtooth',.08);pop('ガシャーン！','#ff8a7a');
+  say(['王子様かい、あんたは！','あーあ。給金から引いとくよ','皿はね、割れたら戻らないんだよ'][Math.min(2,this.broke-1)],false,2200);LOG.push('  皿'+this.n+': 割った')},
+ ratio(){let s=0;for(let k=0;k<this.hp.length;k++)s+=this.hp[k];return this.total?1-s/this.total:1},
+ update(dt,now){
+  this.rev=Math.max(0,this.rev-dt*3.2);this.strain=Math.max(0,this.strain-dt*.5);
+  const r=this.ratio();$('#meter i').style.width=(r*100)+'%';
+  if(this.state==='play'&&r>=.965){this.hp.fill(0);this.state='done';this.doneAt=now;this.clean++;this.streak++;snd(1320,.12,'sine',.06);pop('ピカピカ！');
+   $('#gl').innerHTML='ピカピカ <b>'+this.clean+'</b> 枚（続けて '+this.streak+'）';LOG.push('  皿'+this.n+': ピカピカ（'+(Math.round((now-G.t0)/100)/10)+'秒）');gossipCheck(this.streak)}
+  if(this.state!=='play'&&now-this.doneAt>(this.state==='broken'?1500:650))this.next();   // 割ったら破片を拾う間（1.5秒）
+ },
+ draw(now){
+  cx.clearRect(0,0,W,H);const {cx:x0,cy:y0,R}=this;
+  // 洗い桶の水
+  cx.fillStyle='#24363f';cx.beginPath();cx.ellipse(x0,y0+R*.08,R*1.18,R*1.12,0,0,Math.PI*2);cx.fill();
+  if(this.state==='broken'){const t=Math.min(1,(now-this.doneAt)/400);if(now-this.doneAt>500){cx.fillStyle='#ffb0a0';cx.font='16px sans-serif';cx.textAlign='center';cx.fillText('破片を拾っている……',x0,y0+R*1.3)}cx.fillStyle='#ddd6c6';
+   for(let s=0;s<6;s++){const a=s*Math.PI/3;cx.save();cx.translate(x0+Math.cos(a)*R*.5*t,y0+Math.sin(a)*R*.5*t);cx.rotate(t*s);cx.beginPath();cx.moveTo(0,0);cx.arc(0,0,R*.7,a,a+Math.PI/3);cx.closePath();cx.globalAlpha=1-t*.6;cx.fill();cx.restore()}cx.globalAlpha=1;return}
+  // 皿
+  cx.fillStyle='#e9e3d4';cx.beginPath();cx.arc(x0,y0,R,0,Math.PI*2);cx.fill();
+  cx.strokeStyle='#bfb59f';cx.lineWidth=3;cx.beginPath();cx.arc(x0,y0,R*.78,0,Math.PI*2);cx.stroke();
+  cx.strokeStyle='#7d93a8';cx.lineWidth=2;cx.beginPath();cx.arc(x0,y0,R*.93,0,Math.PI*2);cx.stroke();
+  // ヒビ（負担がたまると赤く光る）
+  const blink=now-this.bornAt<1500&&Math.floor((now-this.bornAt)/250)%2===0;
+  if(this.cracks.length){cx.strokeStyle=blink?'#ff6a5a':this.strain>.05?'rgba(255,'+Math.round(120-100*this.strain)+',90,'+(.5+this.strain/2)+')':'#5b5446';cx.lineWidth=blink?4:this.strain>.05?3+this.strain*3:2;
+   cx.beginPath();this.cracks.forEach(([x,y],i)=>i?cx.lineTo(x,y):cx.moveTo(x,y));cx.stroke()}
+  // 汚れ
+  const cs=this.cs,N=this.N;
+  for(let j=0;j<N;j++)for(let i=0;i<N;i++){const k=j*N+i,h=this.hp[k];if(h<=0)continue;const x=x0-R+(i+.5)*cs,y=y0-R+(j+.5)*cs;
+   if(this.ty[k]===2){cx.fillStyle='rgba(28,20,14,'+Math.min(.8,.25+h/3*.55)+')'}else cx.fillStyle='rgba(140,98,40,'+Math.min(.55,h*.55)+')';
+   cx.beginPath();cx.arc(x,y,cs*1.15,0,Math.PI*2);cx.fill()}
+  if(this.state==='done'){const t=(now-this.doneAt)/650;cx.strokeStyle='rgba(255,240,180,'+(1-t)+')';cx.lineWidth=4;
+   for(let s=0;s<8;s++){const a=s*Math.PI/4+t;cx.beginPath();cx.moveTo(x0+Math.cos(a)*R*(.3+t*.5),y0+Math.sin(a)*R*(.3+t*.5));cx.lineTo(x0+Math.cos(a)*R*(.42+t*.5),y0+Math.sin(a)*R*(.42+t*.5));cx.stroke()}}
+  // たわし
+  if(G.down&&this.lp){cx.fillStyle=this.rev>.05?'rgba(255,210,122,.55)':'rgba(200,170,110,.4)';cx.beginPath();cx.arc(this.lp.x,this.lp.y,R*.15,0,Math.PI*2);cx.fill()}
+ },
+ result(){const c=this.clean,b=this.broke;if(c>(BEST.scrub||0)){BEST.scrub=c;saveBest()}
+  return{title:'皿洗い おしまい',lines:['ピカピカ <b>'+c+'</b> 枚','割った '+b+' 枚','聞けた噂 '+G.gossip+' / '+GOSSIP.scrub.length],
+   baa:b>=2?'割るくらいなら、ゆっくりやりな。皿は逃げやしないよ':c>=6?'……あんた、本当にリタかい？ 手つきが別人だよ':c>=4?'まあ、手は動くようになったね':'今日も皿が山だよ。王子様のおやつより遅いね'}}
+};
+
+/* ===== 芋むき: 途切れずにくるくる =====
+   芋の中心まわりの角度で進み具合を測る。3周で1個。
+   速さ ω が限度を超えると張りがたまり、たまり切ると「プツン」。指を離しても切れる。
+   芽の角度を通るときは ω を落とさないと芽が残る。ふちより内側に入ると厚むき（芋が縮む）。 */
+const Peel={
+ LAPS:3,
+ init(){this.count=0;this.one=0;this.eyesLeft=0;this.eyesGot=0;this.thick=0;this.breaks=0;this.hint={};this.n=0;this.next();$('#gl').innerHTML='一本むき <b>0</b>（むいた 0）';
+  say('芋はね、くるっと回して、皮を切らずにむくんだよ。ふちを指でなぞってごらん',false,3800)},
+ next(){this.n=(this.n||0)+1;const R=Math.min(W*.4,H*.34);this.cx=W/2;this.cy=H*.55;this.rx=R*.72;this.ry=R*.92;this.scale=1;
+  this.prog=0;this.a0=-Math.PI/2;this.started=0;this.acc=0;this.revAcc=0;this.ph=null;this.pauseUntil=0;this.strip=0;this.broken=0;this.dir=0;this.tension=0;this.lastA=null;this.lastT=0;this.state='play';this.doneAt=0;this.w=0;this.fall=[];
+  const ne=this.n===1?1:2+(Math.random()<.4?1:0);this.eyes=[];
+  for(let i=0;i<ne;i++)this.eyes.push({lap:i%this.LAPS,ea:rnd(-Math.PI,Math.PI),st:0,p:null});   // lap 周目の、角度 ea（楕円のパラメータ角）。p は回す向きが決まってから出すLOG.push('  芋'+this.n+': 芽'+ne);
+ },
+ ang(p){return Math.atan2((p.y-this.cy)/this.ry,(p.x-this.cx)/this.rx)},
+ band(p){return Math.hypot((p.x-this.cx)/(this.rx*this.scale),(p.y-this.cy)/(this.ry*this.scale))},
+ down(p){this.lp=p;if(this.state!=='play')return;this.lastA=this.ang(p);this.lastT=p.t;this.strip=0;if(!this.started){this.started=1;this.a0=this.lastA}},
+ snap(why){this.pauseUntil=performance.now()+350;   // 切れたら皮を払う間
+  if(this.strip>.6){this.fall.push({len:this.strip,t:performance.now(),x:this.lp?this.lp.x:this.cx,y:this.lp?this.lp.y:this.cy});}
+  if(this.strip>0.3){this.broken=1;this.breaks++;LOG.push('  芋'+this.n+': 皮が切れた（'+why+'）')}
+  this.strip=0;this.tension=0},
+ move(p){this.lp=p;if(this.state!=='play')return;
+  if(this.lastA===null){this.down(p);return}   // 指を離さずに次の芋へ来たとき
+  const b=this.band(p);
+  if(b>1.7){if(this.strip>.3){this.snap('外れた');pop('プツン','#ff8a7a');snd(220,.1,'square',.05)}this.lastA=this.ang(p);this.lastT=p.t;return}
+  const a=this.ang(p);let d=a-this.lastA;if(d>Math.PI)d-=Math.PI*2;if(d<-Math.PI)d+=Math.PI*2;
+  this.lastA=a;this.lastT=p.t;
+  if(p.t<this.pauseUntil)return;
+  // 回す向き: 指を置いてからの角度の合計が ±0.3 を超えたら決める（ゆっくり始めても詰まらない）
+  if(!this.dir){this.acc+=d;if(Math.abs(this.acc)<.3)return;this.dir=Math.sign(this.acc);
+   for(const e of this.eyes){let o=((e.ea-this.a0)*this.dir)%(Math.PI*2);if(o<0)o+=Math.PI*2;e.p=e.lap*Math.PI*2+o;if(e.p<.6)e.p+=Math.PI*2;if(e.p>this.LAPS*Math.PI*2-.2)e.p=this.LAPS*Math.PI*2-.2}
+   d=this.acc}
+  if(Math.sign(d)!==this.dir){this.revAcc+=Math.abs(d);if(this.revAcc>1.5&&!this.hint.rev){this.hint.rev=1;say('逆回しじゃ、むけないよ。最初に回したほうへ！')}return}     // 逆回しは進まない
+  this.revAcc=0;
+  // 速さは直近70msの平均（rad/s）
+  if(!this.ph)this.ph=[];this.ph.push({t:p.t,q:this.prog+Math.abs(d)});while(this.ph.length>2&&p.t-this.ph[0].t>70)this.ph.shift();
+  this.w=(this.prog+Math.abs(d)-this.ph[0].q)/Math.max(16,p.t-this.ph[0].t)*1000;
+  if(b<.8){this.thick+=Math.abs(d);this.scale=Math.max(.7,this.scale-Math.abs(d)*.006);
+   if(!this.hint.thick&&this.thick>3){this.hint.thick=1;say('厚い厚い！ 芋が豆になっちまうよ。もっと外、皮の所だけ！')}}
+  // 張り: 速すぎるとたまる（ふつうの速さなら抜けていく）
+  if(this.w>11)this.tension+=(this.w-11)*Math.abs(d)*.06;   // 12-23: 7.5→11（1秒に約1.75周まで）
+  if(this.tension>=1){this.snap('速すぎ');pop('プツン','#ff8a7a');snd(220,.1,'square',.05);if(!this.hint.fast){this.hint.fast=1;say('急ぐと切れるよ。宴は待っちゃくれないけど、皮も待っちゃくれないのさ')}}
+  const before=this.prog;this.prog+=Math.abs(d);this.strip+=Math.abs(d);
+  for(const e of this.eyes)if(!e.st&&e.p!=null&&before<e.p&&this.prog>=e.p){
+   if(this.w<5){e.st=1;this.eyesGot++;pop('芽、取った','#9fd29b');snd(990,.08,'sine',.05)}
+   else{e.st=2;this.eyesLeft++;this.snap('芽に引っかかった');pop('芽に引っかかった','#ffb07a');snd(220,.1,'square',.05);if(!this.hint.eye){this.hint.eye=1;say('芽の所で急ぐから、刃が引っかかるんだよ。黄色い所はゆっくり、くりっと！')}}}   // 12-23: 芽を急ぐと皮が切れる（芽を無視しても一本むきにならないように）
+  if(this.prog>=this.LAPS*Math.PI*2){this.prog=this.LAPS*Math.PI*2;this.finishPotato()}
+ },
+ up(){if(this.state==='play'&&this.strip>.3){this.snap('指を離した');pop('プツン','#ff8a7a');if(!this.hint.lift){this.hint.lift=1;say('指を離すと、皮が切れちまうよ。一周ぐるっと、つなげてごらん')}}this.lastA=null;this.ph=null;if(!this.dir)this.acc=0},
+ finishPotato(){this.state='done';this.doneAt=performance.now();this.count++;const one=!this.broken;if(one)this.one++;
+  snd(1320,.12,'sine',.06);pop(one?'一本むき！':'むけた！');$('#gl').innerHTML='一本むき <b>'+this.one+'</b>（むいた '+this.count+'）';
+  LOG.push('  芋'+this.n+': むけた'+(one?'（一本むき）':'')+' '+(Math.round((performance.now()-G.t0)/100)/10)+'秒');
+  gossipCheck(this.one);
+  if(one&&this.strip>.6)this.fall.push({len:this.strip,t:performance.now(),x:this.lp?this.lp.x:this.cx,y:this.lp?this.lp.y:this.cy,keep:1});
+  this.strip=0},
+ update(dt,now){this.tension=Math.max(0,this.tension-dt*1.2);if(!G.down)this.w*=.8;
+  $('#meter i').style.width=(this.prog/(this.LAPS*Math.PI*2)*100)+'%';$('#meter i').style.background=this.tension>.5?'#ff9a7a':'#9fd29b';
+  if(this.state==='done'&&now-this.doneAt>800)this.next()},
+ draw(now){cx.clearRect(0,0,W,H);
+  const {cx:x0,cy:y0}=this,rx=this.rx*this.scale,ry=this.ry*this.scale,full=this.LAPS*Math.PI*2;
+  // まな板
+  cx.fillStyle='#5a4230';cx.beginPath();cx.roundRect?cx.roundRect(x0-this.rx*1.55,y0-this.ry*1.3,this.rx*3.1,this.ry*2.6,18):cx.rect(x0-this.rx*1.55,y0-this.ry*1.3,this.rx*3.1,this.ry*2.6);cx.fill();
+  // 芋の皮
+  cx.save();cx.translate(x0,y0);
+  cx.fillStyle='#8a6338';cx.beginPath();cx.ellipse(0,0,rx,ry,0,0,Math.PI*2);cx.fill();
+  // むけた所: 上から1周ずつ帯でむける（帯ごとに角度の扇形）
+  const bandH=2*ry/this.LAPS;
+  for(let k=0;k<this.LAPS;k++){const f=Math.max(0,Math.min(1,(this.prog-k*Math.PI*2)/(Math.PI*2)));if(f<=0)continue;
+   cx.save();cx.beginPath();cx.ellipse(0,0,rx,ry,0,0,Math.PI*2);cx.clip();cx.beginPath();cx.rect(-rx,-ry+k*bandH,2*rx,bandH+1);cx.clip();
+   cx.fillStyle='#f0dc9c';cx.beginPath();cx.moveTo(0,-ry+(k+.5)*bandH);const s=this.a0;cx.arc(0,-ry+(k+.5)*bandH,rx*2,s,s+f*Math.PI*2*(this.dir||1),this.dir<0);cx.closePath();cx.fill();cx.restore()}
+  // 芽
+  const lapNow=Math.min(this.LAPS-1,Math.floor(this.prog/(Math.PI*2)));
+  for(const e of this.eyes){if(e.lap!==lapNow||e.st===1)continue;const ex=Math.cos(e.ea)*rx*.9,ey=Math.sin(e.ea)*ry*.9;
+   if(!e.st){cx.strokeStyle='rgba(255,214,90,.85)';cx.lineWidth=Math.max(10,rx*.2);cx.beginPath();
+    if(this.dir>0)cx.ellipse(0,0,rx*1.05,ry*1.05,0,e.ea-.6,e.ea);else if(this.dir<0)cx.ellipse(0,0,rx*1.05,ry*1.05,0,e.ea,e.ea+.6);else cx.ellipse(0,0,rx*1.05,ry*1.05,0,e.ea-.3,e.ea+.3);cx.stroke()}
+   cx.fillStyle=e.st===2?'#5d7a2e':'#3d2a14';cx.beginPath();cx.arc(ex,ey,Math.max(5,rx*.08),0,Math.PI*2);cx.fill()}
+  // なぞる所の目安（ふちの帯）
+  cx.strokeStyle='rgba(255,230,170,.18)';cx.lineWidth=Math.max(18,rx*.35);cx.beginPath();cx.ellipse(0,0,rx*1.08,ry*1.08,0,0,Math.PI*2);cx.stroke();
+  cx.restore();
+  // 落ちた皮
+  for(const f of this.fall){const t=(now-f.t)/1000;if(t>1.4&&!f.keep)continue;if(t>2.2)continue;
+   cx.strokeStyle='rgba(176,132,78,'+Math.max(0,1-t/2.2)+')';cx.lineWidth=6;cx.beginPath();const L=Math.min(260,f.len*22);
+   for(let s=0;s<=L;s+=6){const x=f.x+Math.sin(s*.08)*14,y=f.y+s*.5+t*t*160;s?cx.lineTo(x,y):cx.moveTo(x,y)}cx.stroke()}
+  // つながっている皮（指からぶら下がる）
+  if(this.lp&&G.down&&this.strip>0){const L=Math.min(260,this.strip*22);const T=Math.min(1,this.tension);cx.strokeStyle='rgb('+Math.round(176+70*T)+','+Math.round(132-70*T)+','+Math.round(78-30*T)+')';cx.lineWidth=6-3.5*T;cx.beginPath();
+   for(let s=0;s<=L;s+=6){const x=this.lp.x+Math.sin(s*.08+now/(300-200*T))*(12+10*T),y=this.lp.y+s*.5;s?cx.lineTo(x,y):cx.moveTo(x,y)}cx.stroke()}
+  // 包丁
+  if(this.lp&&G.down){cx.save();cx.translate(this.lp.x,this.lp.y);cx.rotate(this.ang(this.lp)+Math.PI/2);cx.fillStyle='#c9ced6';cx.fillRect(-3,-22,6,22);cx.fillStyle='#6b4a2a';cx.fillRect(-4,0,8,16);cx.restore()}
+ },
+ result(){const c=this.count;if(this.one>(BEST.peelOne||0)||(this.one===(BEST.peelOne||0)&&c>(BEST.peel||0))){BEST.peel=c;BEST.peelOne=this.one;saveBest()}
+  return{title:'芋むき おしまい',lines:['一本むき <b>'+this.one+'</b> 個（むいた '+c+' 個）','芽を取った '+this.eyesGot+' ／ 残した '+this.eyesLeft,'皮が切れた '+this.breaks+' 回'+(this.thick>6?'・厚むき多め':''),'聞けた噂 '+G.gossip+' / '+GOSSIP.peel.length],
+   baa:this.eyesLeft>=3&&this.eyesLeft>this.eyesGot?'芽を残すと、腹を壊すのは殿下だよ。……まあ、それもいいかね':this.one>=5?'一本でむけてるじゃないか。誰に習ったんだい':this.one>=2?'皮がつながるようになったね':c>=4?'数はむいた。あとは皮を切らずにね':c>=1?'まあ、芋の形は残ってるね':'芋が泣いてるよ'}}
+};
+
+/* ===== 自動プレイ（検査用 ?auto=scrub / ?auto=peel）: 合成の指で遊び、最後に報告を出す ===== */
+const Bot={id:0,
+ start(kind){const P=kind==='scrub'?Scrub:Peel;let t=0,ph=0,tgt=null;G.down=true;
+  const emit=(x,y)=>{const p={x,y,t:performance.now()};if(!this.started){this.started=1;P.down(p)}else P.move(p)};
+  this.started=0;
+  this.id=setInterval(()=>{if(!G||G.over)return;t+=16;
+   if(kind==='scrub'){if(Scrub.state!=='play')return;
+    // いちばん汚れた所の上で、短く往復する（ヒビの上ではゆっくりになる速さ）
+    if(!tgt||ph>=24){ph=0;let best=-1,bi=0;for(let k=0;k<Scrub.hp.length;k++)if(Scrub.hp[k]>best){best=Scrub.hp[k];bi=k}
+     const i=bi%Scrub.N,j=Math.floor(bi/Scrub.N);Scrub.up();this.started=0;tgt={x:Scrub.cx-Scrub.R+(i+.5)*Scrub.cs,y:Scrub.cy-Scrub.R+(j+.5)*Scrub.cs}}
+    ph++;const nearCrack=Scrub.cracks.some(([x,y])=>Math.hypot(x-tgt.x,y-tgt.y)<Scrub.R*.35);const off=Math.sin(ph*Math.PI/3)*Scrub.R*(nearCrack?.05:.12);emit(tgt.x+off,tgt.y+Math.cos(ph*.9)*4)}
+   else{if(Peel.state!=='play'){this.a=null;return}
+    if(this.a==null)this.a=-Math.PI/2+.3;
+    const nextEye=Peel.eyes.find(e=>!e.st&&e.p>Peel.prog),near=nextEye&&nextEye.p-Peel.prog<.5;
+    const w=near?2.4:5.5;this.a+=w*.016;
+    emit(Peel.cx+Math.cos(this.a)*Peel.rx*Peel.scale*1.1,Peel.cy+Math.sin(this.a)*Peel.ry*Peel.scale*1.1)}},16)},
+ stop(){clearInterval(this.id)}};
+
+document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>start(b.dataset.go));
+$('#again').onclick=()=>start(G.kind);$('#tomenu').onclick=()=>{show('menu');G=null};
+$('#back').onclick=()=>{if(G){G.over=true;Bot.stop()}show('menu')};
+window.addEventListener('resize',()=>{if(G&&!G.over){fit()}});
+if(AUTO==='scrub'||AUTO==='peel')start(AUTO);
+</script>
+</body>
+</html>
