@@ -244,40 +244,42 @@ const Dish={
 };
 
 /* ===== 芋むき: 3周目で止める =====
-   芋は回りながら皮がむけ、3周でちょうどむけ終わる。3周目に包丁が合格ライン（上の緑）に来た瞬間に止める。
-   早すぎ=皮が残る、遅すぎ=削りすぎ。芋が複数のときは左から順にむけ終わる（止めるのも左から順）。 */
+   芋は回りながら上から皮がむけ、むけ目が下の緑の帯に来た瞬間に、その芋をたたいて止める。
+   早すぎ=皮が残る、遅すぎ=削りすぎ。12-24 運用者の案: 芋ごとにたたく場所（その芋）、むけ終わる順はでたらめ、
+   皮の幅（広い=2周・狭い=4周）と回る速さも芋ごとにでたらめ。見習いだけ3周のまま。 */
 const PLV=[
- {pots:1,laps:[1.9,2.2],per:.09,good:.22,rounds:6},   // 12-24 夜: 運用者「皮難しい」で幅を広げた
- {pots:1,laps:[1.05,1.3],per:.07,good:.17,rounds:7},
- {pots:2,laps:[.9,1.15,1.45],per:.06,good:.15,rounds:6,gap:.8},
- {pots:3,laps:[.7,.95,1.25],per:.05,good:.13,rounds:5,gap:.65,rev:true}];   // 12-24: 判定の幅は角度でなく時間（速い芋で幅が狭くなりすぎないように）
+ {pots:1,laps:[1.9,2.2],per:.09,good:.22,rounds:6,turns:[3]},   // 12-24 夜: 運用者「皮難しい」で幅を広げた
+ {pots:1,laps:[1.05,1.3],per:.07,good:.17,rounds:7,turns:[2,3,4]},
+ {pots:2,laps:[.9,1.15,1.45],per:.06,good:.15,rounds:6,gap:.8,turns:[2,3,4]},
+ {pots:3,laps:[.7,.95,1.25],per:.05,good:.13,rounds:5,gap:.65,rev:true,turns:[2,3,4]}];   // 12-24: 判定の幅は角度でなく時間（速い芋で幅が狭くなりすぎないように）
 const Peel={
  init(lv){this.L=PLV[lv];this.R=rng(2000+lv);this.round=0;this.res=[];this.pots=[];this.nextAt=0;this.cnt={per:0,good:0,early:0,late:0};
-  say(lv===0?'芋を回すと、上から皮がむけていくだろ。むけ目が下の緑の帯に来たら、止めな':lv>=2?'左の芋から順に、むけ目が緑に来るよ。回る速さが違うからね。よく見な':'速くなったよ。むけ目の下りる速さをつかみな',3800);
+  say(lv===0?'芋を回すと、上から皮がむけていくだろ。むけ目が下の緑の帯に来たら、止めな':lv>=2?'どの芋が先にむけるかは、その時しだい。むけ目が緑に来た芋をたたきな':'皮の幅も速さも芋しだいだよ。点の数が、むき終わるまでの周の数さ',3800);
   $('#gl').innerHTML='段'+(lv+1)+' '+LVNAME[lv];this.newRound(0)},
- newRound(t0){const L=this.L,R=this.R;this.round++;const sp=L.laps.slice().sort(()=>R()-.5);this.pots=[];let prevF=0;
-  for(let i=0;i<L.pots;i++){const lapT=sp[i%sp.length]*(1+(R()-.5)*.12),dir=L.rev&&i===1?-1:1;
-   let s=t0+.5;if(i>0)s=Math.max(t0+.5,prevF+(L.gap||.8)-3*lapT);
-   const f=s+3*lapT;prevF=f;this.pots.push({s,f,lapT,dir,res:null,at:0})}
-  LOG.push('  '+this.round+'回目: '+this.pots.map(p=>p.lapT.toFixed(2)+'秒/周'+(p.dir<0?'（逆）':'')).join('・'))},
- cur(){return this.pots.find(p=>!p.res)},
+ newRound(t0){const L=this.L,R=this.R;this.round++;this.pots=[];
+  const lo=Math.min(...L.laps),hi=Math.max(...L.laps),revI=L.rev?Math.floor(R()*L.pots):-1;
+  for(let i=0;i<L.pots;i++){const N=L.turns[Math.floor(R()*L.turns.length)],tot=(lo+R()*(hi-lo))*3,   // むき終わりまでの時間は周の数によらずそろえ、1周の速さを変える
+   lapT=tot/N;this.pots.push({N,lapT,dir:i===revI?-1:1,res:null,at:0})}
+  const order=this.pots.slice().sort(()=>R()-.5);let prevF=0;   // むけ終わる順はでたらめ
+  order.forEach((p,k)=>{p.f=Math.max(t0+.5+p.N*p.lapT,k?prevF+(L.gap||.8):0);p.s=p.f-p.N*p.lapT;prevF=p.f});
+  LOG.push('  '+this.round+'回目: '+this.pots.map(p=>p.N+'周×'+p.lapT.toFixed(2)+'秒'+(p.dir<0?'（逆）':'')).join('・')+' 順 '+order.map(p=>this.pots.indexOf(p)+1).join(''))},
+ cur(){return this.pots.filter(p=>!p.res).sort((a,b)=>a.f-b.f)[0]},
+ potAt(x){let b=null,d=1e9;this.pots.forEach((p,i)=>{const e=Math.abs(this.potPos(i).x-x);if(e<d){d=e;b=p}});return b},
  judge(p,t,auto){const err=t-p.f,L=this.L,i=this.pots.indexOf(p),pos=this.potPos(i);
   if(Math.abs(err)<=L.per){p.res='per';this.cnt.per++;pop(pos.x,pos.y-pos.ry-14,'ぴったり！','#ffe9a8');snd(1320,.07,'sine',.05);say('ぴったり！',800,true)}
   else if(Math.abs(err)<=L.good){p.res='good';this.cnt.good++;pop(pos.x,pos.y-pos.ry-14,'よし','#cfe3ff');snd(990,.05,'sine',.04);say(err<0?'ちょいと早い':'ちょいと遅い',800,true)}
   else if(err<0){p.res='early';this.cnt.early++;pop(pos.x,pos.y-pos.ry-14,'皮が残った','#ff9a8a');snd(220,.1,'square',.04);say('早い！ 皮が残ってるよ',1000,true)}
   else{p.res='late';this.cnt.late++;pop(pos.x,pos.y-pos.ry-14,'削りすぎ','#ff9a8a');snd(220,.1,'square',.04);say('遅い！ 削りすぎだよ',1000,true)}
   p.at=t;this.res.push(p.res)},
- tap(t){const p=this.cur();if(!p||t<p.s)return;   // 次に止める芋（左から順）
-  
+ tap(t,x){const p=this.potAt(x);if(!p||p.res||t<p.s)return;   // たたいた芋（その列にある芋）を止める
   this.judge(p,t)},
- update(t){const p=this.cur();
-  if(p&&t>p.f+this.L.good+.02)this.judge(p,t,true);   // 止めないまま過ぎた
+ update(t){for(const p of this.pots)if(!p.res&&t>p.f+this.L.good+.02)this.judge(p,t,true);   // 止めないまま過ぎた
   if(!this.cur()){if(!this.nextAt)this.nextAt=t+.9;if(t>=this.nextAt&&this.round<this.L.rounds){this.nextAt=0;this.newRound(t)}}
   $('#gr').innerHTML=this.round+' / '+this.L.rounds+' 回目'},
  done(t){return this.round>=this.L.rounds&&!this.cur()&&this.nextAt&&t>=this.nextAt},
  potPos(i){const n=this.L.pots,ry=Math.min(H*(n===1?.24:n===2?.21:.18),n===1?180:150),rx=ry*(IMG.skin?IMG.skin.width/IMG.skin.height*1.15:.6);
   const x=n===1?W/2:n===2?W*(i?.72:.28):W*[.18,.5,.82][i];return{x,y:H*.6,rx:Math.min(rx,W/n*.36),ry}},
- drawPot(p,i,t,isCur){const {x,y,rx,ry}=this.potPos(i),L=this.L,tt=p.res?p.at:t,prog=Math.max(0,(tt-p.s)/p.lapT),c=prog/3,h=2*ry;
+ drawPot(p,i,t,isCur){const {x,y,rx,ry}=this.potPos(i),L=this.L,tt=p.res?p.at:t,prog=Math.max(0,(tt-p.s)/p.lapT),c=prog/p.N,h=2*ry;
   const cy=k=>y-ry+h*(.05+.88*k);   // むけ目の高さ（k=1 でむけ終わり＝緑の帯の真ん中）
   cx.fillStyle='rgba(0,0,0,.35)';cx.beginPath();cx.ellipse(x+rx*.12,y+ry*.06,rx,ry,0,0,Math.PI*2);cx.fill();
   const W2=Math.ceil(2*rx),H2=Math.ceil(2*ry);
@@ -295,22 +297,22 @@ const Peel={
    if(p.res==='late'){q.fillStyle='rgba(255,80,50,.35)';q.fillRect(0,(.93-.03)*H2,W2,H2)}
    q.globalCompositeOperation='source-over';cx.drawImage(p.pc,x-rx,y-ry,2*rx,2*ry)}
   // 合格の帯（下の緑）。3周目に入ると光る。真ん中の明るい線が「ぴったり」
-  const band=sec=>sec/(3*p.lapT)*.88*h,yT=cy(1),on=!p.res&&t>=p.s&&prog>=2;
+  const band=sec=>sec/(p.N*p.lapT)*.88*h,yT=cy(1),on=!p.res&&t>=p.s&&prog>=p.N-1;
   cx.fillStyle=on?'rgba(110,230,110,.5)':'rgba(110,230,110,.2)';const bh=Math.max(4,band(L.good));cx.fillRect(x-rx*1.2,yT-bh,rx*2.4,bh*2);
   cx.fillStyle=on?'rgba(255,255,210,.9)':'rgba(255,255,210,.3)';const bp=Math.max(1.5,band(L.per));cx.fillRect(x-rx*1.2,yT-bp,rx*2.4,bp*2);
   if(this.L.pots===1&&!p.res){cx.fillStyle='rgba(0,0,0,.55)';cx.fillRect(x-118,yT+bh+4,236,22);cx.fillStyle='#c8ffc8';cx.font='bold 13px sans-serif';cx.textAlign='center';cx.fillText('↑ むけ目がこの帯に来たらタップ',x,yT+bh+20)}
   // むけ目・包丁・皮のひも
   if(!p.res&&t>=p.s){const yc=cy(Math.min(c,1.08)),side=p.dir>0?1:-1,ex=x+side*rx*Math.sqrt(Math.max(.04,1-((yc-y)/ry)**2))*.9;
-   const rw=Math.max(12,Math.min(26,ry*.13));   // 皮のひもの幅＝包丁で切る幅
+   const rw=Math.max(10,Math.min(34,.88*h/p.N*.2));   // 皮のひもの幅＝1周でむける幅（広い皮は少ない周でむけ終わる）
    const n=Math.min(170,30+prog*50),P=new Path2D();for(let k=0;k<=n;k+=5){const px=ex+side*(rw*.4+k*.3)+Math.sin(k*.09+t*4)*9,py=yc+k*.6;k?P.lineTo(px,py):P.moveTo(px,py)}
    cx.lineCap='round';cx.lineJoin='round';cx.lineWidth=rw+3;cx.strokeStyle='rgba(30,16,6,.55)';cx.stroke(P);   // 縁の影
    cx.lineWidth=rw;if(IMG.peel){const pat=cx.createPattern(IMG.peel,'repeat');if(pat.setTransform)pat.setTransform(new DOMMatrix().scale(rw/IMG.peel.height));cx.strokeStyle=pat}else cx.strokeStyle='#9a7040';cx.stroke(P);
    cx.lineWidth=rw*.35;cx.strokeStyle='rgba(240,220,160,.35)';cx.stroke(P);   // 裏の白っぽさ
    cx.save();cx.translate(ex+side*6,yc);cx.rotate(-side*Math.PI/2);if(IMG.knife){const kh=Math.min(78,ry*.62),kw=kh*IMG.knife.width/IMG.knife.height;cx.drawImage(IMG.knife,-kw/2,-kh*.18,kw,kh)}cx.restore()}
-  // 何周目か（点3つ）
+  // 何周目か（点＝むき終わるまでの周の数）
   const lap=Math.floor(prog);
-  for(let k=0;k<3;k++){const dx=x+(k-1)*16,dy=y+ry+22;cx.fillStyle=(p.res?3:lap)>k?'#ffd27a':(lap===k&&!p.res&&t>=p.s)?'rgba(255,210,122,.5)':'rgba(255,255,255,.18)';cx.beginPath();cx.arc(dx,dy,5.5,0,Math.PI*2);cx.fill()}
-  if(isCur&&this.L.pots>1){cx.fillStyle='#ffd27a';cx.font='bold 14px sans-serif';cx.textAlign='center';cx.fillText('▼ 次',x,y-ry-12)}
+  for(let k=0;k<p.N;k++){const dx=x+(k-(p.N-1)/2)*16,dy=y+ry+22;cx.fillStyle=(p.res?p.N:lap)>k?'#ffd27a':(lap===k&&!p.res&&t>=p.s)?'rgba(255,210,122,.5)':'rgba(255,255,255,.18)';cx.beginPath();cx.arc(dx,dy,5.5,0,Math.PI*2);cx.fill()}
+  if(isCur&&this.L.pots===2&&!p.res&&t>=p.s){cx.fillStyle='#ffd27a';cx.font='bold 14px sans-serif';cx.textAlign='center';cx.fillText('▼ 次',x,y-ry-12)}
   if(p.dir<0&&!p.res){cx.fillStyle='#ff9a8a';cx.font='12px sans-serif';cx.textAlign='center';cx.fillText('逆回り',x,y+ry+44)}},
  draw(t,now){cx.clearRect(0,0,W,H);if(IMG.bg_board)drawCover(IMG.bg_board,.25);drawBaa(now);const c=this.cur();
   this.pots.forEach((p,i)=>this.drawPot(p,i,t,p===c));
@@ -330,14 +332,14 @@ const Bot={id:0,start(){const g=G.kind,good=BOT==='good',R=rng(77);let last=-9;
     if((n.type==='oil'||(n.type==='crack'&&R()<.1))&&t>=n.botT){n.bot=1;if(n.type==='oil'||n.mist!==0)tapAt(Dish.laneX(n.lane),H*.5)}
     if(n.type==='crack'&&t>=n.botT)n.bot=1;
     if(n.type==='roll'&&!n.res&&t>=n.t&&t<=n.t+n.len&&t-(n.lastBot||0)>.13){n.lastBot=t;tapAt(Dish.laneX(n.lane),H*.5)}}}
-  else{const p=Peel.cur();if(!p)return;if(p.botT==null)p.botT=p.f+gauss();if(t>=p.botT)tapAt(W/2,H/2)}},8);return}
+  else{for(const p of Peel.pots){if(p.res||p.bot)continue;if(p.botT==null)p.botT=p.f+gauss();if(t>=p.botT){p.bot=1;tapAt(Peel.potPos(Peel.pots.indexOf(p)).x,H/2)}}}},8);return}
  this.id=setInterval(()=>{if(!G||G.over)return;const t=T();
   if(g==='dish'){if(!good){if(t-last>.3){last=t;tapAt(R()*W,H*.5)}return}
    for(const n of Dish.notes){if(n.res||n.bot)continue;
     if(n.type==='oil'&&t>=n.t+(R()-.5)*.05){n.bot=1;tapAt(Dish.laneX(n.lane)+(n.lane?5:-5),H*.5)}
     if(n.type==='roll'&&t>=n.t&&t<=n.t+n.len&&t-(n.lastBot||0)>.09){n.lastBot=t;tapAt(Dish.laneX(n.lane),H*.5)}}}
-  else{const p=Peel.cur();if(!p)return;if(!good){if(t-last>.7){last=t;tapAt(W/2,H/2)}return}
-   if(!p.botT)p.botT=p.f+(R()-.5)*.06;if(t>=p.botT)tapAt(W/2,H/2)}},8)},
+  else{const p=Peel.cur();if(!p)return;if(!good){if(t-last>.7){last=t;tapAt(R()*W,H/2)}return}
+   for(const q of Peel.pots){if(q.res||q.bot)continue;if(!q.botT)q.botT=q.f+(R()-.5)*.06;if(t>=q.botT){q.bot=1;tapAt(Peel.potPos(Peel.pots.indexOf(q)).x,H/2)}}}},8)},
  stop(){clearInterval(this.id)}};
 
 $('#again').onclick=()=>start(G.kind,G.lv);$('#tomenu').onclick=()=>{show('menu');G=null};
