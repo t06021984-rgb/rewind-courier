@@ -247,10 +247,10 @@ const Dish={
    芋は回りながら皮がむけ、3周でちょうどむけ終わる。3周目に包丁が合格ライン（上の緑）に来た瞬間に止める。
    早すぎ=皮が残る、遅すぎ=削りすぎ。芋が複数のときは左から順にむけ終わる（止めるのも左から順）。 */
 const PLV=[
- {pots:1,laps:[1.9,2.2],per:.07,good:.16,rounds:6},
- {pots:1,laps:[1.05,1.3],per:.05,good:.12,rounds:7},
- {pots:2,laps:[.9,1.15,1.45],per:.045,good:.11,rounds:6,gap:.8},
- {pots:3,laps:[.7,.95,1.25],per:.04,good:.10,rounds:5,gap:.65,rev:true}];   // 12-24: 判定の幅は角度でなく時間（速い芋で幅が狭くなりすぎないように）
+ {pots:1,laps:[1.9,2.2],per:.09,good:.22,rounds:6},   // 12-24 夜: 運用者「皮難しい」で幅を広げた
+ {pots:1,laps:[1.05,1.3],per:.07,good:.17,rounds:7},
+ {pots:2,laps:[.9,1.15,1.45],per:.06,good:.15,rounds:6,gap:.8},
+ {pots:3,laps:[.7,.95,1.25],per:.05,good:.13,rounds:5,gap:.65,rev:true}];   // 12-24: 判定の幅は角度でなく時間（速い芋で幅が狭くなりすぎないように）
 const Peel={
  init(lv){this.L=PLV[lv];this.R=rng(2000+lv);this.round=0;this.res=[];this.pots=[];this.nextAt=0;this.cnt={per:0,good:0,early:0,late:0};
   say(lv===0?'芋を回すと、上から皮がむけていくだろ。むけ目が下の緑の帯に来たら、止めな':lv>=2?'左の芋から順に、むけ目が緑に来るよ。回る速さが違うからね。よく見な':'速くなったよ。むけ目の下りる速さをつかみな',3800);
@@ -289,6 +289,9 @@ const Peel={
    if(prog>0){const yc=(.05+.88*Math.min(c,1.08))*H2,sl=H2*.045*p.dir;o.globalCompositeOperation='destination-out';o.beginPath();o.moveTo(0,0);o.lineTo(W2,0);o.lineTo(W2,yc+sl);o.lineTo(0,yc-sl);o.closePath();o.fill()}
    const q=p.pc.getContext('2d');q.globalCompositeOperation='source-over';q.clearRect(0,0,W2,H2);q.drawImage(IMG.flesh,0,0,W2,H2);q.drawImage(p.sk,0,0);
    q.globalCompositeOperation='source-atop';const g=q.createLinearGradient(0,0,W2,0);g.addColorStop(0,'rgba(0,0,0,.5)');g.addColorStop(.3,'rgba(0,0,0,0)');g.addColorStop(.55,'rgba(255,250,220,.12)');g.addColorStop(1,'rgba(0,0,0,.55)');q.fillStyle=g;q.fillRect(0,0,W2,H2);
+   if(prog>0&&c<1.08){const yc=(.05+.88*c)*H2,sl=H2*.045*p.dir,th=Math.max(5,H2*.025);   // むけ目の下に皮の厚み（影）、上に切り口の明るさ
+    q.fillStyle='rgba(40,22,8,.55)';q.beginPath();q.moveTo(0,yc-sl);q.lineTo(W2,yc+sl);q.lineTo(W2,yc+sl+th);q.lineTo(0,yc-sl+th);q.closePath();q.fill();
+    q.fillStyle='rgba(255,250,215,.35)';q.beginPath();q.moveTo(0,yc-sl-th);q.lineTo(W2,yc+sl-th);q.lineTo(W2,yc+sl);q.lineTo(0,yc-sl);q.closePath();q.fill()}
    if(p.res==='late'){q.fillStyle='rgba(255,80,50,.35)';q.fillRect(0,(.93-.03)*H2,W2,H2)}
    q.globalCompositeOperation='source-over';cx.drawImage(p.pc,x-rx,y-ry,2*rx,2*ry)}
   // 合格の帯（下の緑）。3周目に入ると光る。真ん中の明るい線が「ぴったり」
@@ -298,10 +301,12 @@ const Peel={
   if(this.L.pots===1&&!p.res){cx.fillStyle='rgba(200,255,200,.9)';cx.font='12px sans-serif';cx.textAlign='left';cx.fillText('← ここで止める',x+rx*1.25,yT+4)}
   // むけ目・包丁・皮のひも
   if(!p.res&&t>=p.s){const yc=cy(Math.min(c,1.08)),side=p.dir>0?1:-1,ex=x+side*rx*Math.sqrt(Math.max(.04,1-((yc-y)/ry)**2))*.9;
-   cx.strokeStyle='rgba(255,245,210,.85)';cx.lineWidth=2;cx.beginPath();cx.moveTo(x-rx*1.2,yc-ry*.09*side);cx.lineTo(x+rx*1.2,yc+ry*.09*side);cx.stroke();
-   const n=Math.min(150,24+prog*45),P=new Path2D();for(let k=0;k<=n;k+=5){const px=ex+side*(6+k*.25)+Math.sin(k*.12+t*5)*7,py=yc+k*.55;k?P.lineTo(px,py):P.moveTo(px,py)}
-   cx.lineCap='round';cx.lineWidth=8;if(IMG.peel){const pat=cx.createPattern(IMG.peel,'repeat');if(pat.setTransform)pat.setTransform(new DOMMatrix().scale(10/IMG.peel.height));cx.strokeStyle=pat}else cx.strokeStyle='#9a7040';cx.stroke(P);
-   cx.save();cx.translate(ex+side*4,yc);cx.rotate(-side*Math.PI/2);if(IMG.knife){const kh=Math.min(58,ry*.5),kw=kh*IMG.knife.width/IMG.knife.height;cx.drawImage(IMG.knife,-kw/2,-kh*.15,kw,kh)}cx.restore()}
+   const rw=Math.max(12,Math.min(26,ry*.13));   // 皮のひもの幅＝包丁で切る幅
+   const n=Math.min(170,30+prog*50),P=new Path2D();for(let k=0;k<=n;k+=5){const px=ex+side*(rw*.4+k*.3)+Math.sin(k*.09+t*4)*9,py=yc+k*.6;k?P.lineTo(px,py):P.moveTo(px,py)}
+   cx.lineCap='round';cx.lineJoin='round';cx.lineWidth=rw+3;cx.strokeStyle='rgba(30,16,6,.55)';cx.stroke(P);   // 縁の影
+   cx.lineWidth=rw;if(IMG.peel){const pat=cx.createPattern(IMG.peel,'repeat');if(pat.setTransform)pat.setTransform(new DOMMatrix().scale(rw/IMG.peel.height));cx.strokeStyle=pat}else cx.strokeStyle='#9a7040';cx.stroke(P);
+   cx.lineWidth=rw*.35;cx.strokeStyle='rgba(240,220,160,.35)';cx.stroke(P);   // 裏の白っぽさ
+   cx.save();cx.translate(ex+side*6,yc);cx.rotate(-side*Math.PI/2);if(IMG.knife){const kh=Math.min(78,ry*.62),kw=kh*IMG.knife.width/IMG.knife.height;cx.drawImage(IMG.knife,-kw/2,-kh*.18,kw,kh)}cx.restore()}
   // 何周目か（点3つ）
   const lap=Math.floor(prog);
   for(let k=0;k<3;k++){const dx=x+(k-1)*16,dy=y+ry+22;cx.fillStyle=(p.res?3:lap)>k?'#ffd27a':(lap===k&&!p.res&&t>=p.s)?'rgba(255,210,122,.5)':'rgba(255,255,255,.18)';cx.beginPath();cx.arc(dx,dy,5.5,0,Math.PI*2);cx.fill()}
