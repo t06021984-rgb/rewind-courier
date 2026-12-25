@@ -1,0 +1,920 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>試作 ミニゲーム ケンカ屋 見切り返し・下町の采配</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:#0b0c11;color:#eee8d8;overflow:hidden;overscroll-behavior:none}
+body{font-family:"Hiragino Kaku Gothic ProN","Yu Gothic UI","Noto Sans JP",sans-serif;user-select:none;-webkit-user-select:none}
+button{font:inherit;color:inherit;touch-action:manipulation;cursor:pointer}
+#app{position:relative;max-width:480px;height:100%;height:100dvh;margin:0 auto;display:flex;flex-direction:column;background:#15171f;overflow:hidden}
+header{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:#0d1018;font-size:14px;color:#c9d1e2}
+header b{color:#ffd27a}
+.hb{background:#2a2f3d;border:1px solid #4a5268;border-radius:6px;padding:3px 10px;font-size:13px}
+section{display:none;flex:1;flex-direction:column;min-height:0}
+section.on{display:flex}
+#menu{padding:14px;gap:12px;overflow:auto}
+.lead{font-size:14px;line-height:1.7;color:#c9c3b2}
+.card{background:#1e2230;border:1px solid #3a4157;border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.card h2{font-size:18px;color:#ffd27a}
+.card p{font-size:13px;line-height:1.6;color:#cfc8b6}
+.lv{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.lv button{background:#3b3324;border:1px solid #8a7444;border-radius:8px;padding:9px 6px;font-size:15px;color:#ffe9b8;line-height:1.3}
+.lv button small{display:block;font-size:11px;color:#cdbb8e}
+.lv button.top{background:#4a2626;border-color:#b0584a}
+.lv button.raul{background:#1f2a3e;border-color:#6d86b8;color:#dfe8ff}
+.lv button.wide{grid-column:1/3}
+.lv button .ok{color:#9fd29b}
+.chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px;color:#aeb8ca}
+.chips button{border-radius:14px;padding:4px 10px;font-size:13px;border:1px solid #4a5268;background:#24293a;color:#8f99ad}
+.chips button.on{background:#3d5a43;border-color:#79b588;color:#e3f5e6}
+#game{position:relative;touch-action:none}
+#ghud{display:flex;justify-content:space-between;padding:6px 12px;font-size:14px;background:#11141d;white-space:nowrap}
+#ghud b{color:#ffd27a}
+#stage{flex:1;position:relative;overflow:hidden;background:#111}
+#cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#bubble{position:absolute;top:8px;background:#f4ecd8;color:#2a2116;border-radius:12px;padding:6px 10px;font-size:15px;line-height:1.45;z-index:5;pointer-events:none;box-shadow:0 2px 6px #0008;opacity:0;transform:translateY(-4px);transition:opacity .12s,transform .12s}
+#bubble.on{opacity:1;transform:none}
+#bubble.L{left:62px;right:34px}
+#bubble.R{left:30px;right:92px;top:40px}
+#bubble small{display:block;font-size:11px;color:#6b5a3a}
+#obub{position:absolute;left:50%;top:22%;transform:translate(-50%,0);max-width:84%;background:#2a1414;color:#ffe2d6;border:1px solid #a4483c;border-radius:10px;padding:5px 10px;font-size:15px;line-height:1.4;z-index:4;pointer-events:none;opacity:0;transition:opacity .15s;text-align:center}
+#obub.on{opacity:1}
+#obub.big{font-size:18px;top:34%;background:#141a28;border-color:#7d94c6;color:#e6eeff;padding:10px 14px}
+#skip{position:absolute;right:8px;bottom:8px;z-index:6;background:#24293acc;border:1px solid #4a5268;border-radius:8px;padding:6px 10px;font-size:13px;color:#c9d1e2}
+#result{padding:16px;gap:12px;overflow:auto}
+#result h2{color:#ffd27a;font-size:20px}
+#result .lines{font-size:15px;line-height:1.8}
+#result .pass{font-size:22px;font-weight:700}
+#result .say{background:#f4ecd8;color:#2a2116;border-radius:10px;padding:10px 12px;font-size:15px;line-height:1.6}
+#result .special{background:#ffe9a8;color:#2a2116;border-radius:10px;padding:10px 12px;font-size:15px;line-height:1.6;box-shadow:0 0 0 2px #ffd27a}
+#result .raulsay{background:#141a28;color:#e6eeff;border:1px solid #7d94c6;border-radius:10px;padding:10px 12px;font-size:15px;line-height:1.6}
+.btn{background:#3b3324;border:1px solid #8a7444;border-radius:8px;padding:11px 8px;font-size:16px;color:#ffe9b8}
+.btn.sub{background:#24293a;border-color:#4a5268;color:#c9d1e2;font-size:14px}
+.btn.red{background:#4a2626;border-color:#b0584a}
+#report{white-space:pre;font-size:11px}
+#eintro{padding:22px 18px;gap:14px;justify-content:center}
+#eintro h2{color:#ffd27a;font-size:22px}#eintro p{font-size:15px;line-height:1.8;color:#e8e0cc}
+</style>
+</head>
+<body>
+<div id="app">
+ <header><span id="htitle">試作 <b>ケンカ屋</b></span><button class="hb" id="back" hidden>やめる</button></header>
+ <section id="menu" class="on">
+  <p class="lead">試作（12-25）。2人目「下町のケンカ屋」のミニゲーム2種。<b>合格は70%</b>、優は90%。どの段からでも遊べます。最初の1回は親方（弟）がやって見せます。</p>
+  <div class="card"><h2>見切り返し</h2>
+   <p>相手の<b>肩</b>と<b>足</b>を見て、<b>左右にスワイプ</b>でかわす。よろけたら<b>タップ</b>で打つ。（PC: ← → とスペース）</p>
+   <div class="lv" id="lvMk"></div></div>
+  <div class="card"><h2>下町の采配</h2>
+   <p>行列の日。石を持った男たちに、下の<b>札をスワイプ</b>して近所の人を向かわせる。馬車が通るまで、石を投げさせない。</p>
+   <div class="lv" id="lvSh"></div>
+   <div class="chips" id="chips"></div></div>
+ </section>
+ <section id="game">
+  <div id="ghud"><span id="gl"></span><span id="gr"></span></div>
+  <div id="stage"><canvas id="cv"></canvas><div id="bubble" class="L"></div><div id="obub"></div><button id="skip" hidden>お手本をとばす</button></div>
+ </section>
+ <section id="eintro"><h2 id="eit"></h2><p id="eip"></p><button class="btn" id="eigo">はじめる</button></section>
+ <section id="result">
+  <h2 id="rt"></h2><div class="pass" id="rp"></div><div class="lines" id="rl"></div><div id="rs"></div><div id="rx"></div>
+  <button class="btn" id="cont" hidden>つづける</button>
+  <button class="btn red" id="retry1" hidden>その場からもう一回（1回だけ）</button>
+  <button class="btn" id="again">もう一回</button>
+  <button class="btn sub" id="next" hidden></button>
+  <button class="btn sub" id="tomenu">えらび直す</button>
+ </section>
+</div>
+<script>
+'use strict';
+/* ============================================================
+   ケンカ屋のミニゲーム試作（2026-12-25 Claude Code）
+   単体: 段をえらんで遊ぶ
+   縦切りに重ねるとき（料理番 v4 と同じ取り決め）:
+     ?embed=mikiri&lv=0..3[&opp=yopparai|arakure|ootoko|oyakata]  見切り返し
+     ?embed=raul                       ラウル（勝てない勝負。腕比べ）
+     ?embed=raul30                     ラウル「30秒倒れない」（行列の日3回目）
+     ?embed=saihai&round=1             采配 1回目（ケンカ屋の札1枚。必ず負ける）
+     ?embed=saihai&round=3&cards=okami,oyakata,isha,otouto  采配 3回目（集めた人の札。ケンカ屋は必ず入る）
+   終わったら parent.postMessage({mg:'done',kind,acc,pass,tries,...},'*')
+   行列の日（raul30・采配 round 2以上）は、負けたらその場から1回だけやり直せる。2回負けたら pass:false, tries:2 を返す（縦切りが夜明けの水桶へ戻す）
+   検査: ?auto=mikiri&lv=0&bot=good|bad|human ／ ?auto=raul ／ ?auto=raul30 ／ ?auto=saihai&round=1|3
+   ============================================================ */
+const $=s=>document.querySelector(s);
+const Q=new URLSearchParams(location.search);
+const AUTO=Q.get('auto'),BOT=Q.get('bot')||'good',SD=+(Q.get('sd')||.06);
+const EMBED=Q.get('embed');
+const LOG=[],ERR=[];
+window.onerror=(m,s,l,c)=>{ERR.push(m+' @'+l+':'+c);if(AUTO){let d=$('#report');if(!d){d=document.createElement('div');d.id='report';document.body.appendChild(d)}d.textContent='エラー: '+ERR.join(' / ')+'\n'+LOG.join('\n')}};
+const cv=$('#cv'),cx=cv.getContext('2d');
+let W=0,H=0,DPR=1;
+function fit(){const r=$('#stage').getBoundingClientRect();DPR=Math.min(2,window.devicePixelRatio||1);W=r.width;H=r.height;cv.width=Math.max(1,W*DPR);cv.height=Math.max(1,H*DPR);cx.setTransform(DPR,0,0,DPR,0,0)}
+window.addEventListener('resize',()=>{if(G&&!G.over)fit()});
+function show(id){document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id===id));$('#back').hidden=id!=='game'||!!EMBED}
+const FONT='"Hiragino Kaku Gothic ProN","Yu Gothic UI","Noto Sans JP",sans-serif';
+const clamp=(v,a,b)=>v<a?a:v>b?b:v,lerp=(a,b,k)=>a+(b-a)*k,eo=k=>1-(1-clamp(k,0,1))**2,eio=k=>{k=clamp(k,0,1);return k<.5?2*k*k:1-(-2*k+2)**2/2};
+function rng(seed){return()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const R=AUTO?rng(4242):Math.random;
+function gauss(){let u=0,v=0;while(!u)u=R();while(!v)v=R();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)}
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+function store(k,d){try{return JSON.parse(localStorage.getItem(k)||'null')||d}catch(e){return d}}
+function save(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+const BEST=store('kenkaBest',{}),SEEN=store('kenkaSeen',{});
+function seen(k){SEEN[k]=1;save('kenkaSeen',SEEN)}
+
+/* ===== 音（WebAudio の短い音） ===== */
+let AC=null,NB=null;
+function ac(){if(AUTO)return null;try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume();return AC}catch(e){return null}}
+function tone(f,d=.08,type='square',v=.05,f2=0,delay=0){const a=ac();if(!a)return;const o=a.createOscillator(),g=a.createGain(),t=a.currentTime+delay;o.type=type;o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+d);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g);g.connect(a.destination);o.start(t);o.stop(t+d+.03)}
+function noise(d=.12,v=.2,freq=1200,q=.8,delay=0){const a=ac();if(!a)return;if(!NB){NB=a.createBuffer(1,a.sampleRate*.6|0,a.sampleRate);const ch=NB.getChannelData(0);for(let i=0;i<ch.length;i++)ch[i]=Math.random()*2-1}
+ const s=a.createBufferSource(),f=a.createBiquadFilter(),g=a.createGain(),t=a.currentTime+delay;s.buffer=NB;f.type='bandpass';f.frequency.value=freq;f.Q.value=q;g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);s.connect(f);f.connect(g);g.connect(a.destination);s.start(t);s.stop(t+d+.03)}
+const SFX={
+ whoosh(){noise(.16,.16,700,.5)},
+ dodge(){noise(.2,.12,1600,.4);tone(520,.06,'triangle',.03,900)},
+ hit(){tone(160,.2,'sine',.4,45);noise(.09,.35,450,.7)},
+ big(){tone(120,.45,'sine',.5,32);noise(.28,.5,260,.5);noise(.12,.3,2400,1,.02)},
+ block(){tone(1100,.04,'square',.05);noise(.05,.18,3200,2)},
+ hurt(){tone(240,.25,'sawtooth',.1,70);noise(.14,.32,600,.6)},
+ heart(){tone(62,.12,'sine',.38,40);tone(56,.12,'sine',.3,38,.16)},
+ gold(){[523,659,784,1046].forEach((f,i)=>tone(f,.16,'triangle',.06,0,i*.06))},
+ parry(){tone(1500,.09,'triangle',.08,700);noise(.06,.12,4200,3)},
+ tick(){tone(880,.05,'square',.04)},go(){tone(660,.18,'square',.06)},
+ stone(){noise(.08,.22,2200,1.2)},shout(){tone(300,.14,'sawtooth',.06,220)},
+ send(){tone(440,.06,'triangle',.05,660)},bad(){tone(180,.3,'square',.06,90)},
+ win(){[392,523,659,784].forEach((f,i)=>tone(f,.2,'triangle',.07,0,i*.09))},
+};
+
+/* ===== 吹き出し ===== */
+let bubT=0,obT=0,lastSay='',lastSayAt=0;
+function say(t,ms=2000,who){who=who||(G&&G.who)||'親方';const now=performance.now();if(t===lastSay&&now-lastSayAt<900)return;lastSay=t;lastSayAt=now;
+ const b=$('#bubble');b.innerHTML='<small>'+who+'</small>'+t;b.classList.add('on');clearTimeout(bubT);bubT=setTimeout(()=>b.classList.remove('on'),AUTO?ms:ms);LOG.push('  '+who+': '+t.replace(/<[^>]+>/g,''))}
+function osay(t,ms=1600,big=false){const b=$('#obub');b.textContent=t;b.className='on'+(big?' big':'');clearTimeout(obT);obT=setTimeout(()=>b.className='',ms);LOG.push('  相手: '+t)}
+function hushBubbles(){$('#bubble').classList.remove('on');$('#obub').className=''}
+
+/* ===== 画面の揺れ・光・文字・粒 ===== */
+const FX={shake:{a:0,until:0,dur:1},flash:null,pops:[],parts:[],rings:[]};
+function shake(a,d){const n=performance.now();FX.shake={a,until:n+d*1000,dur:d*1000}}
+function flash(col,d=.25){FX.flash={col,at:performance.now(),d:d*1000}}
+function pop(x,y,t,c,sz=22){FX.pops.push({x,y,t,c,sz,at:performance.now()})}
+function burst(x,y,col,n=12,sp=220){for(let i=0;i<n;i++){const a=Math.random()*Math.PI*2,v=sp*(.4+Math.random()*.8);FX.parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,col,at:performance.now(),life:350+Math.random()*300,sz:2+Math.random()*3})}}
+function ring(x,y,col,r1,d=.5,w=4){FX.rings.push({x,y,col,r1,at:performance.now(),d:d*1000,w})}
+function fxBegin(){const n=performance.now(),s=FX.shake;cx.save();if(n<s.until){const k=(s.until-n)/s.dur,a=s.a*k;cx.translate((Math.random()-.5)*2*a,(Math.random()-.5)*2*a)}}
+function fxEnd(){const n=performance.now();
+ FX.rings=FX.rings.filter(r=>n-r.at<r.d);for(const r of FX.rings){const k=(n-r.at)/r.d;cx.globalAlpha=1-k;cx.strokeStyle=r.col;cx.lineWidth=r.w*(1-k)+1;cx.beginPath();cx.arc(r.x,r.y,r.r1*eo(k)+4,0,7);cx.stroke()}
+ FX.parts=FX.parts.filter(p=>n-p.at<p.life);for(const p of FX.parts){const k=(n-p.at)/p.life,tt=(n-p.at)/1000;cx.globalAlpha=1-k;cx.fillStyle=p.col;cx.beginPath();cx.arc(p.x+p.vx*tt,p.y+p.vy*tt+200*tt*tt,p.sz,0,7);cx.fill()}
+ FX.pops=FX.pops.filter(p=>n-p.at<750);for(const p of FX.pops){const k=(n-p.at)/750;cx.globalAlpha=1-k*k;cx.font='bold '+p.sz+'px '+FONT;cx.textAlign='center';cx.lineWidth=4;cx.strokeStyle='#000a';cx.strokeText(p.t,p.x,p.y-k*28);cx.fillStyle=p.c;cx.fillText(p.t,p.x,p.y-k*28)}
+ cx.globalAlpha=1;cx.restore();
+ if(FX.flash){const k=(n-FX.flash.at)/FX.flash.d;if(k>=1)FX.flash=null;else{cx.globalAlpha=1-k;cx.fillStyle=FX.flash.col;cx.fillRect(0,0,W,H);cx.globalAlpha=1}}}
+function rrect(x,y,w,h,r){cx.beginPath();cx.moveTo(x+r,y);cx.arcTo(x+w,y,x+w,y+h,r);cx.arcTo(x+w,y+h,x,y+h,r);cx.arcTo(x,y+h,x,y,r);cx.arcTo(x,y,x+w,y,r);cx.closePath()}
+
+/* ===== 「血」のゲージ（両方のゲームで同じ見た目。赤＝自分のための血、金＝人のための怒り） ===== */
+function drawGauge(v,goldK,t,flashAt){const x=8,y=H*.2,h=H*.42,w=13;const pulse=v>.65?Math.sin(t*8)*.5+.5:0;
+ cx.save();cx.fillStyle='#0009';rrect(x-3,y-22,w+6,h+42,8);cx.fill();
+ // しずくの印
+ const dc=goldK>.5?'#ffd25a':'#d8343a';cx.fillStyle=dc;cx.beginPath();cx.moveTo(x+w/2,y-19);cx.quadraticCurveTo(x+w+1,y-8,x+w/2,y-5);cx.quadraticCurveTo(x-1,y-8,x+w/2,y-19);cx.fill();
+ cx.fillStyle=dc;cx.font='bold 10px '+FONT;cx.textAlign='center';cx.fillText(goldK>.5?'怒':'血',x+w/2,y+h+16);
+ cx.fillStyle='#1a1214';rrect(x,y,w,h,5);cx.fill();
+ const fh=h*clamp(v,0,1);const g=cx.createLinearGradient(0,y+h-fh,0,y+h);
+ if(goldK>.5){g.addColorStop(0,'#fff2a8');g.addColorStop(1,'#e0a020')}else{g.addColorStop(0,v>.8?'#ff5a4a':'#e0393a');g.addColorStop(1,'#7a1016')}
+ cx.fillStyle=g;if(goldK>.5||pulse){cx.shadowColor=goldK>.5?'#ffd25a':'#ff3020';cx.shadowBlur=goldK>.5?16:10*pulse}
+ rrect(x+(pulse?-1.5*pulse:0),y+h-fh,w+(pulse?3*pulse:0),fh,5);cx.fill();cx.shadowBlur=0;
+ if(flashAt&&t-flashAt<1.2&&Math.floor((t-flashAt)*6)%2===0){cx.strokeStyle='#fff';cx.lineWidth=2;rrect(x-2,y-2,w+4,h+4,6);cx.stroke()}
+ cx.restore()}
+function vignette(col,a){if(a<=.01)return;const g=cx.createRadialGradient(W/2,H/2,Math.min(W,H)*.3,W/2,H/2,Math.max(W,H)*.75);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,col.replace('A',a.toFixed(3)));cx.fillStyle=g;cx.fillRect(0,0,W,H)}
+
+/* ===== 影絵の描き方（輪郭に灯りの縁取り） ===== */
+function silhouette(shapes,rim,rimW,fill,ox=-1.6,oy=-1.2,glow=0){
+ cx.lineCap='round';cx.lineJoin='round';
+ const pass=(col,extra,dx,dy)=>{cx.strokeStyle=col;cx.fillStyle=col;for(const s of shapes){
+  if(s.t==='l'){cx.lineWidth=s.w+extra;cx.beginPath();cx.moveTo(s.p[0]+dx,s.p[1]+dy);for(let i=2;i<s.p.length;i+=2)cx.lineTo(s.p[i]+dx,s.p[i+1]+dy);cx.stroke()}
+  else if(s.t==='p'){cx.lineWidth=extra||1;cx.beginPath();cx.moveTo(s.p[0]+dx,s.p[1]+dy);for(let i=2;i<s.p.length;i+=2)cx.lineTo(s.p[i]+dx,s.p[i+1]+dy);cx.closePath();cx.fill();if(extra)cx.stroke()}
+  else if(s.t==='c'){cx.beginPath();cx.arc(s.x+dx,s.y+dy,s.r+extra/2,0,7);cx.fill()}
+  else if(s.t==='e'){cx.beginPath();cx.ellipse(s.x+dx,s.y+dy,s.rx+extra/2,s.ry+extra/2,s.a||0,0,7);cx.fill()}}};
+ if(glow){cx.save();cx.shadowColor='#fff';cx.shadowBlur=18*glow;pass('rgba(255,255,255,'+(.55*glow)+')',rimW+5,0,0);cx.restore()}
+ pass(rim,rimW,ox,oy);pass(fill,0,0,0)}
+
+/* ============================================================
+   案1 見切り返し
+   ============================================================ */
+const OPP={
+ yopparai:{name:'酔っ払い',w:1.08,h:.93,belly:1.4,head:1.05,rim:'#ffb35a',hat:'knot',sway:1},
+ arakure:{name:'酒場の荒くれ',w:1.22,h:1.0,belly:1.05,head:1,rim:'#ff9c4a',hat:'band'},
+ ootoko:{name:'下町の大男',w:1.45,h:1.07,belly:1.15,head:1.08,rim:'#ff8a3a',hat:'bald'},
+ oyakata:{name:'鍛冶屋の親方',w:1.35,h:1.0,belly:1.1,head:1.05,rim:'#ffc06a',hat:'band',beard:1,apron:1},
+ raul:{name:'ラウル',w:.98,h:1.1,belly:.9,head:.95,rim:'#cfe0ff',hat:'cap'},
+};
+// 段: wu=予備動作の秒（肩を引いてから拳が来るまで） ws=よろけの秒（打てる間） amp=予備動作の大きさ glow=よろけの光
+// 手順: L=左から（画面の左の腕）の拳→右へかわす R=右から→左へ S=踏み込んでまっすぐ→どちらでも FL/FR=肩だけ（嘘）→動かない
+//       +=連打 T1..=挑発 TF4=挑発中の嘘 P=誰かをかばう局面
+const MK_LV=[
+ {name:'駆け出し',opp:'yopparai',wu:1.0,ws:.85,gap:1.0,hp:5,amp:1,glow:1,plan:'L R L R R L L R'},
+ {name:'用心棒',opp:'arakure',wu:.8,ws:.7,gap:.85,hp:5,amp:.9,glow:.8,plan:'L S R L+R S R+L L S+R R+L'},
+ {name:'下町の顔',opp:'ootoko',wu:.66,ws:.6,gap:.75,hp:4,amp:.8,glow:.55,plan:'L FR R S T1 L+R FL+R P S+L FR R+L T2 S'},
+ {name:'親方の挑戦',opp:'oyakata',wu:.52,ws:.5,gap:.6,hp:4,amp:.65,glow:.35,plan:'L+R FL+R S+R+L T3 FR R+L+S L+R+L TF4 S+R FL+L+R R+L+R'},
+];
+const TAUNT={1:'王子様みてえな口きくじゃねえか',2:'どうした、殴ってみろよ',3:'腰が引けてるぞ、坊主',4:'昔の俺なら、もう三発入れてる'};
+const RAUL_TAUNT=['いい拳だ。当たればな','怒っているな。……何に？','下町の拳は、その程度か','焦るな。俺は逃げん'];
+function combo(spec,o={}){return Object.assign({kind:'combo',spec,els:spec?spec.split('+').map(p=>({p,type:p[0]==='F'?'feint':p==='S'?'straight':'hook',side:p.endsWith('L')?-1:1})):[]},o)}
+function comboPts(a){if(a.kind==='protect')return 2;if(a.kind!=='combo')return 0;const n=a.els.length;if(!n)return 0;return n+(a.els[n-1].type!=='feint'?1:0)}
+function sayAct(text,dur=1.4,o={}){return Object.assign({kind:'say',text,dur},o)}
+function parsePlan(s){return s.split(' ').map(tk=>{if(tk==='P')return{kind:'protect'};
+ let m=tk.match(/^TF(\d)$/);if(m)return combo('FL',{taunt:{text:TAUNT[m[1]],dur:1.9},lead:.9});
+ m=tk.match(/^T(\d)$/);if(m)return combo('',{taunt:{text:TAUNT[m[1]],dur:1.9}});return combo(tk)})}
+function raulPlan(kind){const r=rng(kind==='raul'?777:303),dur=kind==='raul'?45:30,L=[];let T=0,n=0;
+ const p1=['L','R','S','L+R','R+L','FL','FR','S+L'],p2=['L+R','R+L','S+L','FL+R','FR+L','L+R+S','R+L+R','FL+L','S+R+L','FR'];
+ while(T<dur-1.2){n++;const wu=lerp(.62,.4,T/dur);
+  if(n%5===0){const a=combo(r()<.5?'':'FR',{taunt:{text:RAUL_TAUNT[(n/5-1)%4],dur:1.8},lead:.9});L.push(a);T+=2.4;continue}
+  const pool=T<dur*.35?p1:p2,a=combo(pool[Math.floor(r()*pool.length)]);L.push(a);
+  T+=a.els.length*(wu+.38)+.5+lerp(.55,.4,T/dur)}
+ return L}
+
+const MK={
+ init(o){this.o=o;const raul=o.kind==='raul'||o.kind==='raul30';this.raul=raul;
+  this.c=raul?{name:o.kind==='raul'?'ラウル':'ラウル 30秒',opp:'raul',ws:.5,hp:o.kind==='raul'?4:3,amp:.5,glow:.3,dur:o.kind==='raul'?45:30}:MK_LV[o.lv];
+  this.opp=OPP[(!raul&&o.opp&&OPP[o.opp])?o.opp:this.c.opp];
+  Object.assign(this,{q:[],cur:null,nextAt:.4,blood:0,gold:0,goldMode:false,goldAlways:false,php:this.c.hp,pts:0,max:0,swipes:[],
+   bz:null,lock:0,end:null,lastTap:-9,punchAt:-9,punchSide:1,punchRes:'',oppHitAt:-9,hurtAt:-9,by:null,ghost:null,started:false,playT0:0,
+   bloodFlashAt:0,bloodIntro:false,heartAt:0,voiced:false,ohp:0,ohpMax:0,botNext:0,lastLine:0,berserkShown:0});
+  this.st={dodge:0,read:0,landed:0,early:0,feintFail:0,hitL:0,hitR:0,hitS:0,noThreat:0,missWin:0,berserk:0,parry:0,clean:false,gold:0};
+  const base=!SEEN.mk;this.hadDemo=false;
+  if(!raul){if(o.lv===0||base)this.addBaseDemo();if(o.lv===1)this.addDemo('S');if(o.lv===2)this.addDemo('F');if(o.lv===3)this.q.push(sayAct('俺の番だ。手加減はしねえぞ',1.6))}
+  else{if(base)this.addBaseDemo();this.q.push(sayAct(o.kind==='raul'?'あいつは格が違う。何発よけられるか、見とけ':'勝たなくていい。三十数える間、立ってろ',2.2))}
+  this.q.push({kind:'count'});
+  const plan=raul?raulPlan(o.kind):parsePlan(this.c.plan);
+  for(const a of plan){this.max+=comboPts(a);if(a.kind==='protect')this.ohpMax+=2;else if(comboPts(a)>a.els.length)this.ohpMax++}
+  this.ohp=this.ohpMax;this.q.push(...plan);
+  G.who=o.kind==='raul30'?'親方':'親方';$('#bubble').className='L';
+  $('#skip').hidden=!(this.hadDemo&&SEEN.mk);
+ },
+ addBaseDemo(){this.hadDemo=true;
+  this.q.push(combo('L',{demo:true,wu:1.6,ws:1.3,lead:.6,sayText:'見てろ。肩を引いたら、そっちから拳が来る。……逆へよけろ',winSay:'よろけた。今だ'}),
+   sayAct('やってみな',.9),combo('R',{practice:true,wu:1.25,ws:1.25,hint:true}),sayAct('よし。本番だ',.9))},
+ addDemo(k){this.hadDemo=true;
+  if(k==='S')this.q.push(combo('S',{demo:true,wu:1.1,ws:.9,sayText:'足で踏み込んだら、まっすぐ来る。どっちへよけてもいい'}),combo('S',{practice:true,wu:1.1,ws:1.0,hint:true}),sayAct('本番だ',.8));
+  if(k==='F')this.q.push(combo('FL',{demo:true,wu:1.2,sayText:'肩だけで、足が動かねえ。……嘘だ。動くな'}),combo('FR',{practice:true,wu:1.2,hint:true}),sayAct('本番だ',.8))},
+ skipDemo(t){this.cur=null;this.ghost=null;while(this.q.length&&this.q[0].kind!=='count')this.q.shift();this.nextAt=t;$('#skip').hidden=true;hushBubbles()},
+ wuAt(t){if(!this.raul)return this.c.wu;const k=clamp((t-this.playT0)/this.c.dur,0,1);return this.o.kind==='raul'?lerp(.62,.4,k):lerp(.6,.44,k)},
+ wsAt(){return this.c.ws},
+ gapAt(t){if(!this.raul)return this.c.gap;return lerp(.55,.4,clamp((t-this.playT0)/this.c.dur,0,1))},
+ hud(t){if(this.raul){const s=this.started?Math.min(this.c.dur,(this.end?this.end.t0:t)-this.playT0):0;
+   return['<b>'+this.c.name+'</b>','見切った <b>'+this.pts+'</b>　立って <b>'+Math.floor(s)+'</b>秒'+(this.o.kind==='raul30'?' / 30':'')]}
+  return['段'+(this.o.lv+1)+' <b>'+this.c.name+'</b>','体 '+'●'.repeat(Math.max(0,this.php))+'○'.repeat(Math.max(0,this.c.hp-this.php))]},
+
+ /* ---- 入力 ---- */
+ swipe(d,t,ghost){if(!ghost&&(this.end||t<this.lock||(this.cur&&this.cur.demo)))return;
+  this.swipes.push({t,d});if(this.swipes.length>40)this.swipes.shift();SFX.whoosh();
+  if(!ghost&&this.started&&!this.threat(t)){this.st.noThreat++;if(this.st.noThreat%4===2)this.line(t,'まだ来てねえ。待て')}},
+ tap(t){if(t<this.lock)return;const a=this.cur,e=this.end;
+  if(e){if(e.mode==='clean'&&e.win&&!e.tapped&&t>=e.win[0]&&t<=e.win[1]){e.tapped=true;this.cleanHit(t)}return}
+  if(a&&(a.demo||a.kind==='say'||a.kind==='count'))return;
+  if(a&&a.kind==='combo'&&a.win&&!a.tapped&&t>=a.win[0]-.04&&t<=a.win[1]){a.tapped=true;this.land(a,t);return}
+  if(a&&a.kind==='protect'){if(a.win&&!a.tapped&&t>=a.win[0]&&t<=a.win[1]){a.tapped=true;this.goldStrike(a,t)}return}
+  this.block(t)},
+ threat(t){const a=this.cur;if(!a||a.kind!=='combo')return false;return a.els.some(el=>!el.res&&t>=el.s-.1&&t<=el.end)},
+ lastSwipe(a,b){let s=null;for(const x of this.swipes)if(x.t>=a&&x.t<=b)s=x;return s},
+ line(t,s,ms=1500){if(t-this.lastLine<.7)return;this.lastLine=t;say(s,ms)},
+
+ /* ---- 動き ---- */
+ startAction(a,t){a.T=t;
+  if(a.kind==='say'){say(a.text,a.dur*1000+400);a.endT=t+a.dur;return}
+  if(a.kind==='count'){a.endT=t+2.2;hushBubbles();return}
+  if(a.kind==='protect'){a.win=[t+.95,t+2.4];this.by={t0:t,state:'in'};this.goldMode=true;this.gold=0;osay('どけ、チビ！',1500);SFX.shout();return}
+  let s=t+(a.lead||0);const wu0=a.wu||this.wuAt(t);
+  a.els.forEach((el,i)=>{const wu=(i?wu0*.82:wu0)*(el.type==='straight'?.92:el.type==='feint'?.85:1);el.s=s;el.wu=wu;el.te=s+wu;el.end=el.te+(el.type==='feint'?.32:.26);el.res=null;s=el.end+.1;
+   if(el.type==='hook')el.dust=0});
+  a.win=null;a.dirty=false;a.tapped=false;a.endT=a.els.length?null:t+(a.taunt?a.taunt.dur:0);
+  if(a.taunt){a.taunt.until=t+a.taunt.dur;osay(a.taunt.text,a.taunt.dur*1000)}
+  if(a.sayText)say(a.sayText,3200)},
+ updAction(a,t){
+  if(a.kind==='say')return t>=a.endT;
+  if(a.kind==='count'){const k=t-a.T;const n=3-Math.floor(k/.55);if(n!==a.n){a.n=n;if(n>0)SFX.tick();else if(n===0)SFX.go()}
+   if(t>=a.endT){this.started=true;this.playT0=t;if(this.hadDemo)seen('mk');$('#skip').hidden=true;return true}return false}
+  if(a.kind==='protect')return this.updProtect(a,t);
+  // 連打
+  for(let i=0;i<a.els.length;i++){const el=a.els[i];if(el.res)continue;
+   if(el.type==='feint'){if(t<el.end)break;
+    const mv=this.lastSwipe(el.s-.05,el.end);
+    if(!mv){el.res='ok';this.score(a,1);if(!a.demo&&!a.practice)this.st.read++;this.gainGold(.14);if(a.demo||a.practice)say(a.practice?'動かねえ。それでいい':'……な？ 足が動いてねえ',1600);pop(W/2,H*.3,'見切り','#9fe0ff',18)}
+    else{el.res='ng';if(!a.demo&&!a.practice)this.st.feintFail++;this.line(t,'肩だけで足が動いてねえのは、嘘だ！',1800);if(a.practice)a.failed=true;
+     if(i===a.els.length-1)a.els.push({p:'X',type:'hook',side:mv.d,s:t,wu:.34,te:t+.34,end:t+.6,res:null,punish:true})}
+    continue}
+   if(el.type==='hook'&&!el.dust&&t>=el.s){el.dust=1}
+   if(t<el.te)break;
+   const sw=this.lastSwipe(el.s-.12,el.te+.02),ok=sw&&(el.type==='straight'||sw.d===-el.side);
+   if(ok){el.res='ok';this.score(a,1);if(!a.demo&&!a.practice)this.st.dodge++;this.gainGold(.14);SFX.dodge();pop(W/2+(-sw.d)*W*.22,H*.46,'スカッ','#d9f2ff',20);
+    if(a.practice&&!a.said){a.said=1;say('そうだ！',900)}}
+   else{el.res='ng';this.hurt(a,el,t,sw);a.dirty=true;for(const r of a.els)if(!r.res)r.res='skip';a.endT=t+.7;if(a.practice)a.failed=true;break}}
+  if(!a.dirty&&!a.win&&a.els.length&&a.els.every(e=>e.res)){const last=a.els[a.els.length-1];
+   if(last.type!=='feint'&&!last.punish){a.win=[t,t+(a.ws||this.wsAt())];if(a.demo&&a.winSay)say(a.winSay,1400);else if(a.practice||(!this.raul&&this.o.lv===0))say('今だ！',900)}
+   else if(!a.endT)a.endT=t+.35}
+  if(a.win&&!a.endT){if(a.tapped)a.endT=t+.45;else if(t>a.win[1]){a.endT=t+.1;if(!a.demo){this.st.missWin++;if(a.practice)a.failed=true;else if(this.st.missWin%2===1)this.line(t,'今のは打てたぞ',1300)}}}
+  return a.endT!=null&&t>=a.endT},
+ score(a,n){if(a.demo||a.practice)return;this.pts+=n},
+ gainGold(x){if(this.goldAlways){this.gold=Math.min(1,this.gold+x)}},
+ addBlood(x,t){if(this.goldMode||this.goldAlways)return;this.blood=Math.min(1,this.blood+x);if(!this.bloodIntro&&this.blood>.12){this.bloodIntro=true;this.bloodFlashAt=t}},
+ hurt(a,el,t,sw){const pr=a.demo||a.practice;if(!pr){this.php--;if(el.punish);else if(el.type==='straight')this.st.hitS++;else if(el.side<0)this.st.hitL++;else this.st.hitR++}
+  this.hurtAt=t;this.hurtSide=el.side;SFX.hurt();shake(11,.32);flash('rgba(190,20,20,.5)',.3);pop(W/2,H*.5,'ドッ','#ff8a7a',26);this.addBlood(.08,t);
+  this.line(t,el.punish?'嘘に乗るからだ':el.type==='straight'?'足だ、足を見ろ！':sw&&sw.t>=el.s-.12?'逆だ！ 拳と反対へ！':'肩見ろ！',1500);
+  if(this.php<=0&&!pr)this.startEnd(t+.5,'down')},
+ block(t){this.punchAt=t;this.punchRes='block';this.punchSide=-this.punchSide;SFX.block();pop(W/2,H*.3,'ガッ','#cfd6e6',20);
+  if(!this.started)return;this.st.early++;
+  const a=this.cur,taunting=a&&a.taunt&&t<a.taunt.until;let b=taunting?.32:.2;if(t-this.lastTap<.4)b+=.1;this.lastTap=t;this.addBlood(b,t);
+  this.line(t,this.goldAlways?'焦るな、見てから打て':taunting?'乗るな！':this.threat(t)?'早え！ よけてからだ':'まだだ！',1300)},
+ land(a,t){this.punchAt=t;this.punchSide=-this.punchSide;
+  if(this.raul&&!a.demo&&!a.practice){
+   if(this.goldAlways&&this.gold>=1){this.punchRes='break';this.gold=0;this.oppHitAt=t;this.php=Math.min(this.c.hp,this.php+1);this.nextAt=t+1.2;this.score(a,1);this.st.parry++;this.st.gold++;
+    SFX.big();SFX.gold();shake(14,.4);flash('rgba(255,210,90,.45)',.35);burst(this.headX,this.headY,'#ffd25a',22,320);osay('……ほう。さっきとは、違うな',1800);return}
+   this.punchRes='parry';this.score(a,1);this.st.parry++;SFX.parry();pop(this.headX,this.headY-10,'パシッ','#cfe0ff',20);
+   if(this.st.parry<=3||this.st.parry%4===0)osay(pick(['ほう','いい拳だ','……悪くない']),900);return}
+  this.punchRes='hit';this.oppHitAt=t;this.score(a,1);if(!a.demo&&!a.practice){this.st.landed++;this.ohp=Math.max(0,this.ohp-1)}
+  SFX.hit();shake(7,.2);pop(this.headX,this.headY-10,'バシッ','#ffe9a8',24);burst(this.headX,this.headY,'#fff2c0',10,240);
+  if(a.practice)say('それだ！',900);
+  if(!this.raul&&this.started&&this.ohp<=0)this.startEnd(t+.4,'ko')},
+ updProtect(a,t){const k=t-a.T;if(!a.tapped)this.gold=Math.min(1,k/.9);
+  if(k>.95&&!a.cued&&!a.tapped){a.cued=1;say('行け！',900)}
+  if(!a.tapped&&t>a.win[1]&&!a.endT){a.endT=t+1.1;this.by.state='shoved';this.by.t1=t;say('……見てるだけか',1500);SFX.hurt()}
+  if(a.endT&&t>=a.endT){this.goldMode=false;this.gold=0;this.by=null;return true}return false},
+ goldStrike(a,t){this.score(a,2);this.st.gold++;this.ohp=Math.max(0,this.ohp-2);this.punchAt=t;this.punchRes='gold';this.oppHitAt=t;this.oppKnockAt=t;this.by.state='safe';this.gold=0;
+  SFX.big();SFX.gold();flash('rgba(255,210,90,.55)',.4);shake(16,.45);burst(this.headX,this.headY,'#ffd25a',26,360);pop(this.headX,this.headY-20,'ドガッ','#ffd25a',30);
+  say('……今のは、いい怒りだ',2000);a.endT=t+1.3;if(this.ohp<=0)this.startEnd(t+1.0,'ko')},
+ startBz(t){this.bz={t0:t};if(this.cur&&this.cur.kind==='protect'){this.goldMode=false;this.by=null}this.cur=null;this.lock=t+1.8;this.st.berserk++;this.pts=Math.max(0,this.pts-1);SFX.shout();SFX.heart()},
+ updBz(t){const b=this.bz,k=t-b.t0;
+  if(k>.38&&!b.hit){b.hit=true;this.php-=this.raul?2:1;SFX.big();flash('rgba(200,10,10,.6)',.4);shake(18,.5);pop(W/2,H*.5,this.raul?'ズダン':'ゴッ','#ff8a7a',30)}
+  if(k>.6&&!b.said){b.said=1;say(this.st.berserk===1?'頭に血ぃ上らせた方が負けだ':'また血が上ったな。……相手を見ろ',2400)}
+  if(k>=1.8){this.bz=null;this.blood=.3;this.nextAt=t+.5;if(this.php<=0)this.startEnd(t,'down')}},
+ startEnd(t,why){if(this.end)return;this.end={why,t0:t,mode:why};this.cur=null;
+  if(this.raul){if(why==='time'){if(this.o.kind==='raul30')this.end.mode='stand';else if(this.pts/this.max>=.9){this.end.mode='clean';this.end.win=[t+1.0,t+2.0]}else this.end.mode='fall'}else this.end.mode='fall';
+   this.standSec=Math.min(this.c.dur,t-this.playT0)}},
+ cleanHit(t){this.st.clean=true;this.punchAt=t;this.punchRes='hit';this.oppHitAt=t;SFX.big();shake(14,.4);flash('rgba(255,255,255,.5)',.3);burst(this.headX,this.headY,'#fff',20,300);pop(this.headX,this.headY-14,'ドン','#fff',30)},
+ updEnd(t){const e=this.end,k=t-e.t0;if(k<0)return;
+  if(e.mode==='clean'){if(!e.s0){e.s0=1;say('……ん？',900)}
+   if(e.tapped&&!e.s1&&t-this.punchAt>.4){e.s1=1;osay('……効いたぞ。下町にも、こんな拳があるのか',2600)}
+   if(t>e.win[1]+(e.tapped?2.2:.3)){e.mode='fall';e.t0=t}return}
+  if(e.mode==='fall'){if(!e.s0){e.s0=1}
+   if(k>.55&&!e.s1){e.s1=1;SFX.big();shake(16,.5)}
+   if(k>1.7&&!e.s2){e.s2=1;e.habit=habit(this.st,this.o.kind);osay('「'+e.habit+'」',3600,true)}
+   if(k>4.6)this.done();return}
+  if(e.mode==='stand'){if(!e.s0){e.s0=1;osay('……倒れなかったか',1500)}if(k>1.7&&!e.s1){e.s1=1;osay('この町は、手ごわい',2200,true);SFX.win()}if(k>4.0)this.done();return}
+  if(e.mode==='ko'){if(!e.s0){e.s0=1;say(this.o.lv===3?'……参った。腕を上げたな':'よし！',1800);SFX.win()}if(k>2.2)this.done();return}
+  if(e.mode==='down'){if(!e.s0){e.s0=1;say('膝ついたか……今日はここまでだ',1800)}if(k>2.0)this.done();return}
+  if(e.mode==='plan'){if(k>.6)this.done()}},
+ update(t,dt){
+  if(this.end){this.updEnd(t);return}
+  if(this.bz)this.updBz(t);
+  const a=this.cur;
+  if(!this.goldMode&&!this.goldAlways){const taunting=a&&a.taunt&&t<a.taunt.until;this.blood=clamp(this.blood+(taunting?.085:-.03)*dt,0,1);
+   if(this.blood>=1&&!this.bz&&this.started)this.startBz(t)}
+  if((this.blood>.62&&!this.goldMode&&!this.goldAlways)&&t-this.heartAt>.75){this.heartAt=t;SFX.heart()}
+  if(this.o.kind==='raul30'&&this.started&&!this.voiced&&t-this.playT0>6){this.voiced=true;this.goldAlways=true;this.gold=.15;say('兄ちゃん！ 倒れんな！',1800,'弟');SFX.gold();ring(W/2,H*.55,'#ffd25a',W*.6,.7,6)}
+  if(this.raul&&this.started&&t-this.playT0>=this.c.dur&&!this.bz){this.startEnd(t,'time');return}
+  if(this.bz)return;
+  if(!this.cur&&t>=this.nextAt){if(!this.q.length){if(!this.raul){this.startEnd(t,'plan');return}}
+   else{this.cur=this.q.shift();this.startAction(this.cur,t)}}
+  if(this.cur){if(this.cur.demo)this.ghostStep(t,this.cur);
+   if(this.updAction(this.cur,t)){const b=this.cur;this.cur=null;this.nextAt=t+(b.kind==='combo'&&!b.demo&&!b.practice?this.gapAt(t):.3);
+    if(b.practice&&b.failed&&(b.tries||0)<2){this.q.unshift(combo(b.spec,{practice:true,wu:b.wu,ws:b.ws,hint:true,tries:(b.tries||0)+1}));this.q.unshift(sayAct('もう一回だ',.9))}}}},
+ ghostStep(t,a){for(const el of a.els){if(el.g||el.type==='feint'||el.punish)continue;if(t>=el.te-.42){el.g=1;const d=el.type==='hook'?-el.side:1;this.swipe(d,t,true);this.ghost={k:'swipe',d,t0:t}}}
+  if(a.win&&!a.tapped&&t>=a.win[0]+.6){a.tapped=true;this.land(a,t);this.ghost={k:'tap',t0:t}}},
+ bot(t){const a=this.cur,e=this.end;
+  if(e&&e.mode==='clean'&&e.win&&!e.tapped&&t>=e.win[0]+.15&&BOT!=='bad'){this.tap(t);return}
+  if(!a||a.demo||t<this.lock||e)return;
+  if(BOT==='bad'){if(t>=this.botNext){this.botNext=t+.28+R()*.3;if(R()<.55)this.tap(t);else this.swipe(R()<.5?-1:1,t)}return}
+  if(a.kind==='combo'){for(const el of a.els){if(el.res||el.b)continue;if(t<el.s)break;
+    if(el.type==='feint'){if(BOT==='human'&&!el.bh){el.bh=1;if(R()<.12){el.b=1;this.swipe(R()<.5?-1:1,t)}}continue}
+    if(el.bt==null)el.bt=BOT==='human'?el.s+.3+Math.abs(gauss())*SD*2:el.te-Math.min(.36,el.wu*.5);
+    if(t>=el.bt){el.b=1;this.swipe(el.type==='hook'?-el.side:(R()<.5?-1:1),t)}break}
+   if(a.win&&!a.tapped&&a.bt==null)a.bt=a.win[0]+(BOT==='human'?.22+gauss()*SD*1.5:.08);
+   if(a.bt!=null&&!a.tapped&&t>=a.bt){a.bt=1e9;this.tap(t)}
+   if(BOT==='human'&&!a.bx&&a.taunt&&t<a.taunt.until){a.bx=1;if(R()<.15)this.tap(t)}}
+  if(a.kind==='protect'&&a.win&&!a.tapped&&t>=a.win[0]+.15)this.tap(t)},
+ done(){if(this.fin)return;this.fin=true;const o=this.o,st=this.st;
+  if(this.raul){const sec=Math.floor(this.standSec||0),stood=this.end.mode==='stand'||(this.end.why==='time');
+   let acc=clamp(this.pts/this.max,0,1),pass;
+   if(o.kind==='raul30'){pass=this.end.mode==='stand';acc=pass?Math.max(.7,acc):Math.min(.69,(sec/30)*.69)}else pass=acc>=.7;
+   const hb=this.end.habit||habit(st,o.kind);
+   finish({kind:o.kind,key:o.kind,acc,pass,title:o.kind==='raul'?'特別な段 ラウル':'ラウル — 30秒倒れない',
+    lines:['見切った <b>'+this.pts+'</b> 回（うち、受け流された拳 '+st.parry+'）','立っていた <b>'+sec+'</b> 秒'+(o.kind==='raul30'?' / 30秒':(stood?'（最後まで）':'')),st.berserk?'頭に血が上って突っ込んだ '+st.berserk+' 回':''],
+    who:'ラウル',sayText:hb,raulStyle:true,
+    special:o.kind==='raul'&&st.clean?'受け流されない一発が入った。ラウル「……効いたぞ。下町にも、こんな拳があるのか」（それでも勝負は負け）':'',
+    extra:{mikiri:this.pts,sec,stood:pass,habit:hb}});return}
+  const acc=clamp(this.pts/this.max,0,1),pass=acc>=.7,lv=o.lv;
+  const oy=acc>=.9?'いい目になったな。相手の体が、ちゃんと見えてる':acc>=.7?'悪くねえ。今夜の給金だ':acc>=.5?'……まだ拳ばっかり見てる。肩と足だ':'今夜は女将の残り物だな。……また来い';
+  finish({kind:'mikiri',key:'mk'+lv,acc,pass,title:'見切り返し 段'+(lv+1)+' '+this.c.name,
+   lines:['よけた '+st.dodge+(lv>=2?'　嘘を見切った '+st.read:'')+'　打った '+(st.landed+st.gold),'殴られた '+(st.hitL+st.hitR+st.hitS)+'　早打ち（防がれた）'+st.early+(st.berserk?'　血が上って突っ込んだ '+st.berserk:''),
+    this.ohp<=0?'<b>相手を倒した</b>':''],who:'鍛冶屋の親方',sayText:oy,
+   special:lv===3&&pass?'親方「……三十年殴り合ってきたが、俺の肩を読んだのは、お前で二人目だ」（特別な一言・仮）':'',extra:{lv}})},
+
+ /* ---- 絵 ---- */
+ dodgeVis(t){let s=null;for(const x of this.swipes)if(t>=x.t&&t-x.t<3)s=x;if(!s)return 0;let k=t-s.t;
+  // 予備動作の間にかわしたなら、拳が通り過ぎるまで体を傾けたままにする
+  const a=this.cur;if(a&&a.kind==='combo'&&a.els.some(el=>el.s!=null&&s.t>=el.s-.12&&s.t<=el.te&&t<=el.te+.12))k=Math.min(k,.3);
+  if(k>=.62)return 0;return s.d*(k<.09?eo(k/.09):k<.45?1:1-eio((k-.45)/.17))},
+ pose(t){const p={lean:0,pull:[0,0],heel:[0,0],stomp:0,stag:0,beckon:0,turn:0,hit:0,knock:0,fall:0,strike:null,parry:0,step:0,away:0,lowguard:0};
+  const a=this.cur,amp=this.c.amp;
+  if(a&&a.kind==='combo'){for(const el of a.els){if(el.s==null||t<el.s||t>el.end+.04)continue;const k=(t-el.s)/el.wu,i=el.side<0?0:1;
+    if(el.type==='hook'||el.type==='feint'){if(t<el.te){const e=eo(k);p.pull[i]=e*(el.punish?.7:amp);if(el.type==='hook'&&!el.punish)p.heel[i]=clamp(k*1.6,0,1)*amp;p.lean=el.side*.25*e*amp}
+     else if(el.type==='hook')p.strike={side:el.side,k:(t-el.te)/(el.end-el.te),straight:false};
+     else p.pull[i]=Math.max(0,1-(t-el.te)/.3)*amp}
+    else{if(t<el.te){p.stomp=clamp(k*1.5,0,1)*amp;p.pull[1]=eo(k)*.45*amp}else p.strike={side:1,k:(t-el.te)/(el.end-el.te),straight:true}}}
+   if(a.win&&!a.tapped&&t>=a.win[0]&&t<=a.win[1])p.stag=1;
+   if(a.taunt&&t<a.taunt.until)p.beckon=1}
+  if(a&&a.kind==='protect'){p.turn=a.tapped?0:clamp((t-a.T)/.45,0,1)}
+  if(t-this.oppHitAt<.4)p.hit=1-(t-this.oppHitAt)/.4;
+  if(this.oppKnockAt&&t-this.oppKnockAt<.9)p.knock=Math.sin(Math.PI*clamp((t-this.oppKnockAt)/.9,0,1));
+  if(this.raul&&this.punchRes==='parry'&&t-this.punchAt<.35)p.parry=1-(t-this.punchAt)/.35;
+  if(this.bz){const k=t-this.bz.t0;p.lean=k<.3?-k/.3*.9:k<1.2?-.9+(k-.3)*.4:0;if(k>.25&&k<.5)p.strike={side:-1,k:(k-.25)/.25,straight:false,bz:true}}
+  const e=this.end;if(e){const k=t-e.t0;
+   if(e.mode==='ko')p.fall=clamp(k/.7,0,1);
+   if(e.mode==='clean'){if(t>=e.win[0]&&!e.tapped&&t<=e.win[1])p.stag=1;if(e.tapped)p.hit=Math.max(p.hit,1-(t-this.punchAt)/.6)}
+   if(e.mode==='fall')p.step=clamp(k/.5,0,1);
+   if(e.mode==='stand'){p.lowguard=clamp(k/.6,0,1);p.away=clamp((k-2.2)/1.4,0,1)}}
+  return p},
+ draw(t){const W2=W/2,U=Math.min(W/100,H/150),feet=H*.66;fxBegin();
+  const d=this.dodgeVis(t),shift=-d*W*.21;
+  const e=this.end;let tilt=0,drop=0;if(e&&(e.mode==='fall'||e.mode==='down')){const k=t-e.t0-(e.mode==='fall'?.5:0);tilt=clamp(k/.6,0,1)*.35;drop=clamp(k/.6,0,1)*H*.18}
+  if(this.bz&&this.raul){const k=t-this.bz.t0;if(k>.38&&k<1.2)tilt=Math.sin(clamp((k-.38)/.8,0,1)*Math.PI)*.6}
+  cx.save();if(tilt||drop){cx.translate(W2,H*.6+drop);cx.rotate(tilt);cx.translate(-W2,-H*.6)}
+  bgAlley(t,shift,this.raul,this.o.lv);
+  const p=this.pose(t);
+  // かばわれる人（弟の影）
+  if(this.by)drawBystander(t,this.by,shift,U,feet);
+  drawOpp(t,W2+shift,feet,U,p,this.opp,this.c,this);
+  drawPlayerFists(t,this,d,shift,U);
+  if(p.strike)drawIncoming(t,p.strike,W2+shift,feet,U,this.opp,shift);
+  cx.restore();
+  // 練習の手がかり（矢印・輪）
+  this.drawHints(t,shift);
+  // ゲージ・枠
+  const gk=this.goldMode||this.goldAlways?1:0,gv=gk?this.gold:this.blood;
+  vignette(gk?'rgba(255,190,60,A)':'rgba(170,0,0,A)',gk?gv*.35:gv*gv*.5);
+  if(this.hurtAt&&t-this.hurtAt<.4)vignette('rgba(220,0,0,A)',.5*(1-(t-this.hurtAt)/.4));
+  fxEnd();
+  drawGauge(gv,gk,t,this.bloodFlashAt);
+  if(!this.raul&&this.ohpMax){const bw=Math.min(170,W*.45),bx=W2-bw/2,by=H*.69;cx.fillStyle='#000a';rrect(bx-4,by-3,bw+8,20,6);cx.fill();cx.fillStyle='#3a1515';rrect(bx,by+9,bw,6,3);cx.fill();
+   cx.fillStyle='#e0603a';rrect(bx,by+9,bw*this.ohp/this.ohpMax,6,3);cx.fill();cx.fillStyle='#e8dcc4';cx.font='10px '+FONT;cx.textAlign='center';cx.fillText(this.opp.name,W2,by+6)}
+  drawOyakataFace(10,8);
+  if(this.cur&&this.cur.kind==='count'){const k=t-this.cur.T,n=3-Math.floor(k/.55);cx.fillStyle='#ffe9b8';cx.strokeStyle='#000';cx.lineWidth=6;cx.font='bold '+(n>0?64:44)+'px '+FONT;cx.textAlign='center';const s=n>0?String(n):'始め！';cx.strokeText(s,W2,H*.42);cx.fillText(s,W2,H*.42)}
+  if(this.ghost)drawGhost(t,this.ghost);
+  if(e&&e.mode==='fall'){const k=t-e.t0;if(k>1.0){cx.fillStyle='rgba(5,6,10,'+clamp((k-1)/.6,0,.78)+')';cx.fillRect(0,0,W,H);
+    if(k>1.5)drawHand(clamp((k-1.5)/.8,0,1))}}
+  if(e&&e.mode==='down'){const k=t-e.t0;cx.fillStyle='rgba(5,6,10,'+clamp(k/.8,0,.6)+')';cx.fillRect(0,0,W,H)}},
+ drawHints(t,shift){const a=this.cur;if(!a||!a.hint)return;
+  for(const el of a.els){if(el.res||el.s==null||t<el.s)continue;if(t>el.te+.05)continue;
+   if(el.type==='feint'){cx.globalAlpha=.85;cx.fillStyle='#fff';cx.font='bold 30px '+FONT;cx.textAlign='center';cx.fillText('動かない',W/2,H*.86);cx.globalAlpha=1;break}
+   const d=el.type==='hook'?-el.side:0,k=clamp((t-el.s)/el.wu,0,1);cx.globalAlpha=.35+.5*k;cx.fillStyle='#bfe8ff';
+   const ys=H*.82;if(d)arrow(W/2-d*30,ys,W/2+d*90,ys,26);else{arrow(W/2-20,ys,W/2-110,ys,22);arrow(W/2+20,ys,W/2+110,ys,22)}cx.globalAlpha=1;break}
+  if(a.win&&!a.tapped&&t>=a.win[0]&&t<=a.win[1]){const k=(t-a.win[0])*4%1;cx.strokeStyle='rgba(255,240,180,'+(1-k)+')';cx.lineWidth=4;cx.beginPath();cx.arc(this.headX,this.headY,24+k*40,0,7);cx.stroke();
+   cx.fillStyle='#ffe9a8';cx.font='bold 22px '+FONT;cx.textAlign='center';cx.fillText('タップ！',W/2,H*.86)}},
+};
+function arrow(x1,y1,x2,y2,w){const a=Math.atan2(y2-y1,x2-x1),L=Math.hypot(x2-x1,y2-y1);cx.save();cx.translate(x1,y1);cx.rotate(a);cx.beginPath();cx.moveTo(0,-w*.28);cx.lineTo(L-w,-w*.28);cx.lineTo(L-w,-w*.7);cx.lineTo(L,0);cx.lineTo(L-w,w*.7);cx.lineTo(L-w,w*.28);cx.lineTo(0,w*.28);cx.closePath();cx.fill();cx.restore()}
+function habit(st,kind){const c=[];
+ if(st.berserk)c.push([st.berserk*3,'怒ると、まっすぐ突っ込んでくる。読みやすい']);
+ if(st.early>=2)c.push([st.early*1.1,'隙を待てない。打ちたくて仕方がない拳だ']);
+ if(st.feintFail)c.push([st.feintFail*2,'肩しか見ていない。足を見ろ']);
+ if(st.hitL>=2&&st.hitL>st.hitR)c.push([st.hitL*1.4,'左から来るものに、半拍遅れる']);
+ if(st.hitR>=2&&st.hitR>=st.hitL)c.push([st.hitR*1.4,'右から来るものに、半拍遅れる']);
+ if(st.hitS)c.push([st.hitS*1.5,'踏み込みを見ていない。正面ががら空きだ']);
+ if(st.noThreat>=4)c.push([st.noThreat*.6,'来る前に動く。動けば、読まれる']);
+ if(st.missWin>=3)c.push([st.missWin*.7,'よけるのはうまい。だが、打つときに迷う']);
+ c.sort((a,b)=>b[0]-a[0]);if(c.length&&c[0][0]>=2)return c[0][1];
+ return kind==='raul30'?'……いい目だ。今日は、背負っているものが違うな':'いい目だ。だが、まだ何も背負っていない拳だ'}
+
+/* 背景: 夜の路地、提灯の灯りが相手の後ろ */
+let CROWD=null;
+function bgAlley(t,shift,raul,lv){const g=cx.createLinearGradient(0,0,0,H);g.addColorStop(0,raul?'#0b1020':'#0d0f1c');g.addColorStop(.6,raul?'#151a26':'#1d1620');g.addColorStop(1,'#100c0b');cx.fillStyle=g;cx.fillRect(0,0,W,H);
+ const lx=W/2+shift*.45,ly=H*.3,rg=cx.createRadialGradient(lx,ly,10,lx,ly,W*.85);rg.addColorStop(0,raul?'rgba(170,190,255,.42)':'rgba(255,170,80,.5)');rg.addColorStop(.45,raul?'rgba(90,100,150,.15)':'rgba(160,80,30,.18)');rg.addColorStop(1,'rgba(0,0,0,0)');cx.fillStyle=rg;cx.fillRect(0,0,W,H);
+ const ps=shift*.3;cx.fillStyle='#07070b';
+ cx.beginPath();cx.moveTo(-40+ps,0);cx.lineTo(W*.2+ps,0);cx.lineTo(W*.2+ps,H*.12);cx.lineTo(W*.15+ps,H*.14);cx.lineTo(W*.15+ps,H*.7);cx.lineTo(-40+ps,H*.78);cx.fill();
+ cx.beginPath();cx.moveTo(W+40+ps,0);cx.lineTo(W*.8+ps,0);cx.lineTo(W*.8+ps,H*.12);cx.lineTo(W*.85+ps,H*.14);cx.lineTo(W*.85+ps,H*.7);cx.lineTo(W+40+ps,H*.78);cx.fill();
+ cx.fillStyle=raul?'rgba(150,170,230,.35)':'rgba(255,190,110,.45)';cx.fillRect(W*.03+ps,H*.3,W*.07,H*.08);cx.fillRect(W*.9+ps,H*.36,W*.06,H*.07);
+ // 提灯
+ for(const [x,y] of [[W*.24,H*.08],[W*.76,H*.1]]){const X=x+shift*.6,sw=Math.sin(t*1.3+x)*2;cx.strokeStyle='#000';cx.lineWidth=1;cx.beginPath();cx.moveTo(X,0);cx.lineTo(X+sw,y-12);cx.stroke();
+  const lg=cx.createRadialGradient(X+sw,y,2,X+sw,y,34);lg.addColorStop(0,raul?'rgba(200,215,255,.9)':'rgba(255,200,120,.95)');lg.addColorStop(1,'rgba(0,0,0,0)');cx.fillStyle=lg;cx.fillRect(X-40,y-40,80,80);
+  cx.fillStyle=raul?'#8fa3d8':'#d0482c';cx.beginPath();cx.ellipse(X+sw,y,9,12,0,0,7);cx.fill()}
+ // 地面
+ const fg=cx.createLinearGradient(0,H*.6,0,H);fg.addColorStop(0,'#1b1512');fg.addColorStop(1,'#0a0807');cx.fillStyle=fg;cx.fillRect(0,H*.62,W,H*.38);
+ cx.fillStyle='rgba(0,0,0,.5)';cx.beginPath();cx.ellipse(W/2+shift,H*.665,W*.2,H*.018,0,0,7);cx.fill();
+ // 野次馬の頭
+ if(!CROWD){const r=rng(9);CROWD=[];for(let i=0;i<14;i++)CROWD.push({x:r(),s:.7+r()*.5,ph:r()*6})}
+ if(raul||lv>=1){cx.fillStyle='#050506';for(const c of CROWD){if(c.x>.28&&c.x<.72)continue;const x=c.x*W+shift*.8,y=H*.62+Math.sin(t*2+c.ph)*1.5,r=W*.03*c.s;cx.beginPath();cx.arc(x,y-r*2.6,r,0,7);cx.fill();cx.beginPath();cx.ellipse(x,y,r*1.7,r*1.5,0,Math.PI,0);cx.fill()}}}
+
+function drawOpp(t,X,feet,U,p,o,c,M){const s=U,h=o.h,w=o.w;
+ let dx=0,dy=0,rot=0;const sway=(o.sway?Math.sin(t*1.7)*2.2*s:0)+Math.sin(t*2.3)*.8*s;dx+=sway;
+ if(p.stag){dx+=Math.sin(t*14)*3.5*s;rot+=Math.sin(t*9)*.06}
+ if(p.hit){dx+=(M.punchSide||1)*p.hit*4*s;rot+=-(M.punchSide||1)*p.hit*.12;dy-=p.hit*2*s}
+ if(p.knock){dy-=p.knock*6*s}
+ if(p.fall){rot+=p.fall*1.3;dy+=p.fall*20*s;dx+=p.fall*10*s}
+ if(p.step)dy+=p.step*6*s;
+ const away=p.away||0;
+ cx.save();cx.globalAlpha=1-away;cx.translate(X+dx,feet+dy);if(p.step)cx.scale(1+p.step*.25,1+p.step*.25);cx.rotate(rot);
+ if(away)cx.scale(1-away*.4,1-away*.4);
+ const lean=(p.lean||0)*7*s+(p.turn?-p.turn*6*s:0),shY=-58*s*h,hipY=-30*s*h,headY=-71*s*h,hr=8*s*o.head;
+ const pl=p.pull,amp=1;
+ const shL={x:-16*s*w+lean-pl[0]*6*s,y:shY+pl[0]*3*s},shR={x:16*s*w+lean+pl[1]*6*s,y:shY+pl[1]*3*s};
+ if(p.turn){shL.x+=p.turn*6*s;shR.x-=p.turn*10*s}
+ const hipL={x:-11*s*w*o.belly+lean*.4,y:hipY},hipR={x:11*s*w*o.belly+lean*.4,y:hipY};
+ const sh=[];
+ // 脚
+ const legW=7*s*w;const fL={x:-13*s,y:0},fR={x:13*s,y:0};
+ if(p.stomp){fL.x-=p.stomp*3*s;fL.y+=p.stomp*5*s}
+ const heelUp=i=>p.heel[i]*4*s;
+ sh.push({t:'l',w:legW,p:[hipL.x+3*s,hipY,-11*s,-15*s,fL.x,fL.y-heelUp(0)]},{t:'l',w:legW,p:[hipR.x-3*s,hipY,11*s,-15*s,fR.x,fR.y-heelUp(1)]});
+ sh.push({t:'e',x:fL.x-3*s,y:fL.y-heelUp(0)+1.5*s,rx:6*s*(1+p.stomp*.3),ry:2.6*s},{t:'e',x:fR.x+3*s,y:fR.y-heelUp(1)+1.5*s,rx:6*s,ry:2.6*s});
+ // 胴
+ sh.push({t:'p',p:[shL.x,shL.y,shR.x,shR.y,hipR.x,hipR.y,hipR.x*.9,hipY+5*s,hipL.x*.9,hipY+5*s,hipL.x,hipL.y]});
+ if(o.belly>1.2)sh.push({t:'e',x:lean*.6,y:hipY-6*s,rx:14*s*w*(o.belly-.25),ry:10*s});
+ // 腕（構え・引き・よろけ・挑発）
+ const guard=i=>{const sd=i?1:-1;let fx=sd*8*s+lean,fy=shY-4*s,sc=1;
+  if(p.stag||p.lowguard){fx=sd*15*s*w;fy=hipY-2*s}
+  if(pl[i]>0){fx=lerp(fx,sd*30*s*w,pl[i]);fy=lerp(fy,shY+3*s,pl[i]);sc=1-pl[i]*.15}
+  if(p.beckon&&i===1){fx=22*s;fy=shY-12*s+Math.sin(t*10)*4*s}
+  if(p.turn&&i===0){fx=lerp(fx,-34*s,p.turn);fy=lerp(fy,shY-6*s,p.turn)}
+  if(p.parry&&i===0){fx=lerp(fx,12*s,p.parry);fy=shY-8*s}
+  return{x:fx,y:fy,sc}};
+ const fist=[guard(0),guard(1)],arms=[[],[]];
+ if(p.strike){const i=p.strike.side<0?0:1;fist[i]=null}
+ for(let i=0;i<2;i++){const S=i?shR:shL,f=fist[i];if(!f)continue;const sd=i?1:-1,el={x:(S.x+f.x)/2+sd*7*s,y:(S.y+f.y)/2+6*s};
+  arms[i].push({t:'l',w:6.5*s*w,p:[S.x,S.y+2*s,el.x,el.y,f.x,f.y]},{t:'c',x:f.x,y:f.y,r:4.6*s*f.sc*Math.min(1.25,w)})}
+ if(p.strike){const i=p.strike.side<0?0:1,S=i?shR:shL;arms[i].push({t:'l',w:6.5*s*w,p:[S.x,S.y+2*s,S.x*.4,S.y+4*s]})}
+ // 首と頭
+ const hx=lean*1.25+(p.hit?(M.punchSide||1)*p.hit*5*s:0)+(p.turn?-p.turn*5*s:0),hy=headY;
+ sh.push({t:'l',w:6*s,p:[lean,shY,hx,hy+hr*.6]},{t:'c',x:hx,y:hy,r:hr});
+ if(o.hat==='knot')sh.push({t:'c',x:hx+1*s,y:hy-hr-1.5*s,r:2.6*s});
+ if(o.hat==='cap')sh.push({t:'e',x:hx,y:hy-hr*.55,rx:hr*1.35,ry:hr*.32},{t:'e',x:hx,y:hy-hr*.8,rx:hr*.95,ry:hr*.6});
+ if(o.beard)sh.push({t:'p',p:[hx-hr*.8,hy+hr*.2,hx+hr*.8,hy+hr*.2,hx+hr*.3,hy+hr*1.6,hx-hr*.3,hy+hr*1.6]});
+ const rim=p.stag?'#fff6d8':o.rim,glow=p.stag?(c.glow||.3)*(.6+.4*Math.sin(t*16)):0;
+ silhouette(sh,rim,3,'#0b0a0e',-1.6,-1.2,glow);
+ if(o.hat==='band'){cx.strokeStyle=o.apron?'#c9b48a':'#8a2a22';cx.lineWidth=2.4*s;cx.beginPath();cx.arc(hx,hy,hr*.95,Math.PI*1.08,Math.PI*1.92);cx.stroke()}
+ if(o.apron){cx.fillStyle='#2a241f';cx.beginPath();cx.moveTo(-8*s,shY+8*s);cx.lineTo(8*s,shY+8*s);cx.lineTo(10*s,hipY+10*s);cx.lineTo(-10*s,hipY+10*s);cx.closePath();cx.fill()}
+ // 腕は胴の上に別に描く（輪郭が胴に埋もれないように）。引いた腕は縁が熱く光る
+ for(let i=0;i<2;i++){if(!arms[i].length)continue;const hot=pl[i]>.25&&!p.stag;silhouette(arms[i],hot?'#ff7a44':rim,hot?3+pl[i]*3:2.6,'#0b0a0e',i?1.4:-1.6,-1.2,glow)}
+ // 目の光（影の顔に小さく）
+ cx.fillStyle=p.stag?'#fff':(o.hat==='cap'?'#bcd0ff':'#ffcf8a');cx.globalAlpha=(1-away)*(p.stag?.9:.55);const ey=hy-hr*.05;
+ if(!p.turn){cx.fillRect(hx-hr*.45,ey,hr*.28,1.4*s*.6);cx.fillRect(hx+hr*.17,ey,hr*.28,1.4*s*.6)}cx.globalAlpha=1-away;
+ // 足もとの土ぼこり（本物の拳はかかとが上がる）
+ for(let i=0;i<2;i++)if(p.heel[i]>.2){cx.fillStyle='rgba(200,170,130,'+(p.heel[i]*.35)+')';const fx=i?fR.x+3*s:fL.x-3*s;for(let j=0;j<3;j++){cx.beginPath();cx.arc(fx+(j-1)*4*s,2*s-j*1.5*s*p.heel[i],(2+j)*s*p.heel[i],0,7);cx.fill()}}
+ if(p.stomp>.3){cx.fillStyle='rgba(220,190,150,'+(p.stomp*.4)+')';cx.beginPath();cx.ellipse(fL.x-3*s,fL.y+2*s,12*s*p.stomp,3*s*p.stomp,0,0,7);cx.fill()}
+ cx.restore();
+ if(p.stag&&(c.glow||0)>=.5){for(let i=0;i<3;i++){const a=t*5+i*2.1,sx=X+dx+hx+Math.cos(a)*hr*1.6,sy=feet+dy+hy-hr*1.3+Math.sin(a)*hr*.4;cx.fillStyle='#ffe98a';cx.font='bold '+(10*s/3.9+8)+'px '+FONT;cx.textAlign='center';cx.fillText('★',sx,sy)}}
+ // 頭の位置（打撃の効果用）
+ const ca=Math.cos(rot),sa=Math.sin(rot);M.headX=X+dx+hx*ca-hy*sa;M.headY=feet+dy+hx*sa+hy*ca}
+function drawIncoming(t,st,X,feet,U,o,shift){const k=clamp(st.k,0,1),s=U;
+ const sx=X+(st.straight?14:st.side*30)*s*o.w,sy=feet-55*s*o.h;
+ const tx=W/2+shift*(st.bz?0:1)+(st.straight?0:-st.side*W*.06),ty=H*.5;
+ const x=lerp(sx,tx,eo(k)),y=lerp(sy,ty,eo(k)),r=lerp(5*s,W*.15,k*k);
+ cx.save();cx.globalAlpha=.25;cx.fillStyle='#000';for(let i=1;i<4;i++){const kk=Math.max(0,k-i*.12);cx.beginPath();cx.arc(lerp(sx,tx,eo(kk)),lerp(sy,ty,eo(kk)),lerp(5*s,W*.15,kk*kk),0,7);cx.fill()}cx.restore();
+ cx.strokeStyle='#0b0a0e';cx.lineWidth=r*.9;cx.lineCap='round';cx.beginPath();cx.moveTo(lerp(sx,x,.3),lerp(sy,y,.3)-r*.1);cx.lineTo(x,y);cx.stroke();
+ silhouette([{t:'c',x,y,r}],o.rim,3,'#0b0a0e')}
+function drawPlayerFists(t,M,d,shift,U){const r=Math.min(W*.115,52),bob=Math.sin(t*3)*3,tremble=(M.goldMode||M.goldAlways)?0:Math.max(0,M.blood-.5)*8;
+ const gold=(M.goldMode||M.goldAlways)&&M.gold>.5;
+ for(const sd of [-1,1]){let x=W/2+sd*W*.26+d*W*.05,y=H*.93+bob+(sd>0?2:0);x+=(Math.random()-.5)*tremble;y+=(Math.random()-.5)*tremble;
+  let sc=1;const pk=t-M.punchAt;
+  if(M.punchSide===sd&&pk<.24&&M.punchRes){const k=pk<.08?pk/.08:1-(pk-.08)/.16,tx=M.headX||W/2,ty=(M.headY||H*.3)+10;const stop=M.punchRes==='block'||M.punchRes==='parry'?.7:1;x=lerp(x,tx,k*stop);y=lerp(y,ty,k*stop);sc=1-k*.5}
+  if(M.bz){const k=t-M.bz.t0;if(k<.4){x=lerp(x,W/2,k/.4);y=lerp(y,H*.45,k/.4);sc=1-k}}
+  // 腕
+  cx.strokeStyle='#120c09';cx.lineWidth=r*1.05*sc;cx.lineCap='round';cx.beginPath();cx.moveTo(x+sd*r*.9,H+r);cx.lineTo(x,y);cx.stroke();
+  if(gold){cx.save();cx.shadowColor='#ffd25a';cx.shadowBlur=24}
+  cx.fillStyle=gold?'#6a4a1a':'#3a2618';cx.beginPath();cx.ellipse(x,y,r*sc,r*.82*sc,sd*.15,0,7);cx.fill();if(gold)cx.restore();
+  cx.strokeStyle=gold?'#ffe08a':'#c9824a';cx.lineWidth=2;cx.beginPath();cx.ellipse(x,y,r*sc,r*.82*sc,sd*.15,Math.PI*1.1,Math.PI*1.9);cx.stroke();
+  cx.strokeStyle='#1a100a';cx.lineWidth=1.6;for(let i=-1;i<=1;i++){cx.beginPath();cx.moveTo(x+i*r*.32*sc,y-r*.6*sc);cx.lineTo(x+i*r*.3*sc,y-r*.15*sc);cx.stroke()}}}
+function drawBystander(t,b,shift,U,feet){const k=clamp((t-b.t0)/.4,0,1),x=W*.12+shift*.9-(1-k)*W*.2,y=feet,s=U*.62;let rot=0,dx=0;
+ if(b.state==='shoved'){const kk=clamp((t-b.t1)/.4,0,1);rot=-kk*1.2;dx=-kk*20}
+ cx.save();cx.translate(x+dx,y);cx.rotate(rot);
+ silhouette([{t:'l',w:5*s,p:[0,-30*s,-2*s,0]},{t:'l',w:5*s,p:[0,-30*s,4*s,-2*s]},{t:'p',p:[-9*s,-55*s,9*s,-55*s,7*s,-28*s,-7*s,-28*s]},{t:'c',x:0,y:-64*s,r:7.5*s},{t:'l',w:2.4*s,p:[11*s,-48*s,16*s,0]}],b.state==='safe'?'#ffd25a':'#ffb35a',2.5,'#0b0a0e');
+ cx.restore()}
+function drawOyakataFace(x,y){cx.save();cx.fillStyle='#000c';rrect(x,y,44,44,10);cx.fill();cx.beginPath();rrect(x,y,44,44,10);cx.clip();
+ const g=cx.createRadialGradient(x+22,y+16,2,x+22,y+20,30);g.addColorStop(0,'#7a4a22');g.addColorStop(1,'#1a110a');cx.fillStyle=g;cx.fillRect(x,y,44,44);
+ silhouette([{t:'e',x:x+22,y:y+50,rx:22,ry:14},{t:'c',x:x+22,y:y+22,r:11},{t:'p',p:[x+13,y+25,x+31,y+25,x+26,y+40,x+18,y+40]}],'#ffc06a',2,'#0b0a0e');
+ cx.strokeStyle='#c9b48a';cx.lineWidth=2.5;cx.beginPath();cx.arc(x+22,y+22,10.5,Math.PI*1.1,Math.PI*1.9);cx.stroke();cx.restore()}
+function drawGhost(t,g){const k=(performance.now()-(g.at||(g.at=performance.now())))/1000;if(k>.9)return;
+ let x=W/2,y=H*.8;if(g.k==='swipe'){x+=g.d*lerp(-20,90,eo(k/.3))}else{y=H*.45}
+ cx.save();cx.globalAlpha=Math.min(1,(.9-k)*3);cx.fillStyle='rgba(255,255,255,.85)';cx.strokeStyle='#000';cx.lineWidth=2;
+ cx.beginPath();cx.arc(x,y,g.k==='tap'?16+Math.sin(k*20)*3:16,0,7);cx.fill();cx.stroke();
+ if(g.k==='swipe'){cx.strokeStyle='rgba(255,255,255,.6)';cx.lineWidth=6;cx.beginPath();cx.moveTo(W/2-g.d*20,y);cx.lineTo(x,y);cx.stroke()}
+ else{cx.strokeStyle='rgba(255,255,255,.7)';cx.lineWidth=3;cx.beginPath();cx.arc(x,y,16+k*50,0,7);cx.stroke()}
+ cx.restore()}
+function drawHand(k){cx.save();cx.globalAlpha=k;const x=W/2,y=H*.18+(1-k)*30;
+ silhouette([{t:'l',w:W*.07,p:[x+W*.2,-10,x+W*.05,y]},{t:'e',x:x+W*.03,y:y+8,rx:W*.05,ry:W*.035,a:-.4},{t:'l',w:W*.018,p:[x,y+10,x-W*.05,y+20]}],'#cfe0ff',3,'#0b0a0e');cx.restore()}
+
+/* ============================================================
+   案5 下町の采配（判定は窓から見ている弟）
+   ============================================================ */
+const CARD={kenka:{name:'ケンカ屋',hint:'殴って止める',col:'#d0573f',ch:'俺'},okami:{name:'女将',hint:'近所を叱る',col:'#e0a84a',ch:'女'},oyakata:{name:'親方',hint:'よそ者を放る',col:'#9aa3b5',ch:'親'},isha:{name:'医者',hint:'けが人を運ぶ',col:'#6fbf95',ch:'医'},otouto:{name:'弟',hint:'声で止める',col:'#86a8e6',ch:'弟'}};
+// 誰が誰に強いか [結果, かかる秒]  n=近所の男 a=よそ者（他国の男） w=けが人
+const MATCH={kenka:{n:['bad',.7],a:['good',.9],w:['ok',1.5]},okami:{n:['good',.7],a:['fail',.8],w:['ok',1.5]},oyakata:{n:['ok',1.7],a:['good',.6],w:['ok',1.4]},isha:{n:['fail',.9],a:['fail',.8],w:['good',.5]}};
+const SH={
+ init(o){this.o=o;this.round=o.round||3;this.solo=this.round===1;this.hard=!!o.hard;
+  const keys=this.solo?['kenka']:['kenka',...(o.cards||['okami','oyakata','isha','otouto']).filter((k,i,a)=>k!=='kenka'&&CARD[k]&&a.indexOf(k)===i)];
+  this.cards=keys.map(k=>({k,busy:false,cdUntil:0}));
+  Object.assign(this,{men:[],helpers:[],wounded:[],stones:[],drops:[],rings:[],noise:0,gauge:0,goldReady:false,dur:this.solo?40:60,pi:0,phase:'demo',playT0:0,
+   drag:null,sel:-1,end:null,inciteUntil:0,ghost:null,botNext:0,lastLine:0,lastT:0,bloodFlashAt:0,shownBlood:false,stamp:0});
+  this.st={stopped:0,stoppedA:0,thrown:0,bad:0,spawned:0,early:0,gold:0,carried:0};
+  this.plan=this.buildPlan();this.demo=this.buildDemo();this.di=0;
+  G.who='窓の弟';$('#bubble').className='R';$('#skip').hidden=!SEEN['sh'+(this.solo?1:3)]},
+ geo(){const cardH=Math.min(H*.19,118),cardY=H-cardH-6,roadH=H*.075,roadY=cardY-roadH-H*.03,throwY=roadY-H*.13;return{cardH,cardY,roadH,roadY,throwY}},
+ laneX(i){return W*[.25,.5,.75][i]},
+ buildPlan(){const r=rng(this.solo?11:this.hard?33:22),P=[];let t=.8;
+  if(this.solo){while(t<this.dur-4){P.push({t,type:r()<.2?'a':'n',lane:Math.floor(r()*3)});t+=.75+r()*.55}}
+  else{while(t<this.dur-9){const a=r()<.36,lane=Math.floor(r()*3);P.push({t,type:a?'a':'n',lane});if(a&&r()<.4)P.push({t:t+.5,type:'n',lane});t+=1.6+r()*1.0-t/this.dur*.5}
+   if(this.hard)for(let f=10;f<this.dur-9;f+=4+r()*2)P.push({t:f,type:'a',lane:r()<.5?0:2,flank:true});P.sort((a,b)=>a.t-b.t)}
+  return P},
+ buildDemo(){const has=k=>this.cards.some(c=>c.k===k),D=[];
+  if(this.solo){D.push([0,'spawn','a',1],[.3,'say','馬車が通るまで、石を投げさせないで……兄ちゃん、ひとりで行くの？',2600],[1.5,'ghost','kenka'],[3.6,'say','……来るよ',1400],[4.6,'play'])}
+  else{let t=0;const nk=has('okami')?'okami':has('otouto')?'otouto':'kenka',ak=has('oyakata')?'oyakata':'kenka';
+   D.push([t,'spawn','n',1],[t+.2,'say','馬車が通るまで、石を投げさせないで！ 下の札を、石を持った人へスワイプ',2600],[t+1.7,'ghost',nk],[t+2.5,'say',nk==='okami'?'茶色い手ぬぐいは近所の人。近所の人には、女将さん！':nk==='otouto'?'俺が呼べば、おっちゃんは止まる！':'兄ちゃん、それは近所の……！',2200]);t+=4.6;
+   D.push([t,'spawn','a',2],[t+.2,'say','黒い外套は、よその国の男。みんなを煽ってる',2400],[t+1.7,'ghost',ak],[t+2.5,'say',ak==='oyakata'?'よそ者は、親方！':'よそ者は、兄ちゃんが！',2000]);t+=4.6;
+   D.push([t,'say','来るよ！ 馬車が通るまで、石を投げさせないで',2600],[t+1.6,'play'])}
+  return D},
+ skipDemo(t){this.men=this.men.filter(m=>!m.demo);this.helpers=[];for(const c of this.cards)c.busy=false;this.di=this.demo.length;this.ghost=null;this.startPlay(t);$('#skip').hidden=true;hushBubbles()},
+ startPlay(t){this.phase='play';this.playT0=t;seen('sh'+(this.solo?1:3));$('#skip').hidden=true;SFX.go()},
+ hud(t){const left=this.phase==='play'&&!this.end?Math.max(0,Math.ceil(this.dur-(t-this.playT0))):this.phase==='demo'?this.dur:0;
+  return['<b>行列の日 '+this.round+'回目</b>'+(this.hard?' 挑戦':''),'馬車まで <b>'+left+'</b>秒']},
+ spawn(type,lane,t,demo,flank){const g=this.geo();const m={type,lane,x:this.laneX(lane),y:g.throwY*.08+8,state:'walk',t,targeted:false,demo:!!demo,id:++this.stamp,ph:Math.random()*6,wind:0};
+  if(flank){m.x=lane===0?-10:W+10;m.y=g.throwY*.55;m.flank=true}
+  this.men.push(m);if(!demo&&this.phase==='play')this.st.spawned++;if(!demo)m.spawnT=t;return m},
+ alive(m){return['walk','wind','cool','pause','held','idle'].includes(m.state)},
+ targets(){return[...this.men.filter(m=>this.alive(m)&&m.state!=='held'),...this.wounded.filter(w=>!w.gone)]},
+ nearest(x,y){let b=null,bd=W*.2;for(const m of this.targets()){if(m.targeted)continue;const d=Math.hypot(m.x-x,m.y-y);if(d<bd){bd=d;b=m}}return b},
+ cardRect(i){const g=this.geo(),n=this.cards.length,gap=6;let w=(W-16-(n-1)*gap)/n;w=Math.min(w,120);const tot=n*w+(n-1)*gap,x0=(W-tot)/2;return{x:x0+i*(w+gap),y:g.cardY,w,h:g.cardH}},
+ cardAt(x,y){for(let i=0;i<this.cards.length;i++){const r=this.cardRect(i);if(x>=r.x&&x<=r.x+r.w&&y>=r.y-6&&y<=r.y+r.h)return i}return-1},
+ winPos(){return{x:W-46,y:68}},
+ /* 入力（札から男へスワイプ／札をタップしてから男をタップ） */
+ down(x,y,t){if(this.end||this.phase!=='play')return;const i=this.cardAt(x,y);
+  if(i>=0){if(this.cards[i].busy){this.line(t,'まだ戻ってきてないよ',900);return}this.drag={i,x,y,sx:x,sy:y};this.sel=i;return}
+  if(this.sel>=0&&!this.cards[this.sel].busy){const tg=this.nearest(x,y);if(tg){this.deploy(this.sel,tg,t);this.sel=-1}}},
+ move(x,y){if(this.drag){this.drag.x=x;this.drag.y=y}},
+ up(x,y,t){const d=this.drag;this.drag=null;if(!d)return;const g=this.geo();
+  if(y<g.cardY-8){const tg=this.nearest(x,y);if(tg){this.deploy(d.i,tg,t);this.sel=-1}else{this.line(t,'石を持った人に向けて！',1100)}}},
+ key(k,t){},
+ deploy(i,tg,t,forced){const c=this.cards[i];if(c.busy&&!forced)return;
+  if(c.k==='otouto'){this.voice(tg,t);c.busy=true;c.cdUntil=t+6;return}
+  c.busy=true;tg.targeted=true;const r=this.cardRect(i);const gold=c.k==='kenka'&&this.goldReady;if(gold){this.goldReady=false;this.gauge=0;this.st.gold++}
+  this.helpers.push({k:c.k,ci:i,x:r.x+r.w/2,y:r.y,tg,state:'go',gold,t});SFX.send()},
+ voice(tg,t){const wp=this.winPos();this.rings.push({x:wp.x,y:wp.y,tx:tg.x,ty:tg.y,t0:t});SFX.shout();
+  for(const m of this.men)if(m.type==='n'&&Math.abs(m.x-tg.x)<W*.14&&['walk','wind','cool'].includes(m.state)){m.state='pause';m.until=t+2.6}
+  if(!tg.isW&&tg.type==='n'){this.goHome(tg);this.st.stopped++;this.addGauge(.1,t);say(pick(['おっちゃん、やめて！','みんな、待って！ 石を置いて！']),1400)}
+  else say(tg.isW?'……俺の声じゃ、運べない':'よそ者は止まらない……でも、みんなは聞いてくれた',1600)},
+ goHome(m){m.state='home';m.targeted=false;if(m.type==='n'||m.type==='a')this.drops.push({x:m.x+4,y:m.y+4})},
+ addGauge(x,t){if(this.solo)return;this.gauge=Math.min(1,this.gauge+x);if(this.gauge>=1&&!this.goldReady){this.goldReady=true;say('兄ちゃんは、俺のために怒ってくれたろ。今日もそれでいい',3200);SFX.gold();ring(W/2,this.geo().cardY,'#ffd25a',W*.5,.8,6)}},
+ addBlood(x,t){if(!this.solo)return;this.gauge=Math.min(1,this.gauge+x);if(!this.shownBlood&&this.gauge>.1){this.shownBlood=true;this.bloodFlashAt=t}},
+ line(t,s,ms=1500){if(t-this.lastLine<1.1)return;this.lastLine=t;say(s,ms)},
+ resolve(h,t){const tg=h.tg,g=this.geo();
+  if(h.gold){const lx=tg.x;let n=0;for(const m of this.men)if(Math.abs(m.x-lx)<W*.17&&this.alive(m)&&m.y<g.roadY){if(m.type==='a'){m.state='out';m.vy=-H*1.4;this.st.stoppedA++}else this.goHome(m);this.st.stopped++;n++}
+   if(tg.isW){tg.gone=true}
+   ring(lx,tg.y,'#ffd25a',W*.35,.7,8);burst(lx,tg.y,'#ffd25a',24,300);SFX.big();SFX.gold();shake(12,.4);flash('rgba(255,210,90,.35)',.3);say('兄ちゃん……！',1500);return}
+  if(!tg.isW&&tg.state!=='held')return;
+  const typ=tg.isW?'w':tg.type,[res]=MATCH[h.k][typ];
+  if(typ==='w'){tg.gone=true;h.carry=true;this.st.carried++;this.addGauge(res==='good'?.1:.05,t);return}
+  if(res==='good'||res==='ok'){if(tg.type==='a'){tg.state='out';tg.vy=-H*1.3;if(!tg.demo)this.st.stoppedA++;burst(tg.x,tg.y,'#cfc6b8',10,200);SFX.hit()}else{this.goHome(tg);pop(tg.x,tg.y-16,h.k==='okami'?'こら！':'まあまあ','#ffe9b8',15)}
+   if(!tg.demo)this.st.stopped++;this.addGauge(res==='good'?.13:.06,t);
+   if(res==='ok'&&Math.random()<.5)this.line(t,h.k==='oyakata'?'親方、近所の人には手間取ってる……':'時間がかかってる……',1300);return}
+  if(res==='bad'){tg.state='gone';this.wounded.push({x:tg.x,y:tg.y,isW:true,t});this.noise+=14;this.st.bad++;this.inciteUntil=t+5;pop(tg.x,tg.y-18,'裏切り者！','#ff8a7a',16);SFX.hit();shake(6,.2);
+   this.addBlood(.34,t);this.line(t,this.solo?pick(['兄ちゃん、その人は近所の……！','兄ちゃん、だめだよ！ みんな怒ってる']):'その人、近所のおっちゃんだよ！',1800);return}
+  tg.state=tg.prev||'walk';tg.targeted=false;this.noise+=5;this.inciteUntil=Math.max(this.inciteUntil,t+2);pop(h.x,h.y-16,'どけ！','#ff8a7a',15);SFX.bad();this.line(t,h.k==='okami'?'女将さんじゃ、よそ者は聞かない……！':'よそ者には、効かないよ……！',1500)},
+ update(t,dt){const g=this.geo();
+  if(this.end){this.updEnd(t,dt);this.moveBits(t,dt,g);return}
+  // お手本の台本
+  if(this.phase==='demo'){const T=t;while(this.di<this.demo.length&&T>=this.demo[this.di][0]){const s=this.demo[this.di++];
+    if(s[1]==='spawn'){const m=this.spawn(s[2],s[3],t,true);m.y=g.throwY*(s[2]==='n'?.3:.25);this.demoMan=m}
+    else if(s[1]==='say')say(s[2],s[3]);
+    else if(s[1]==='ghost'){const i=this.cards.findIndex(c=>c.k===s[2]);const r=this.cardRect(i);this.ghost={i,x0:r.x+r.w/2,y0:r.y+r.h*.4,tg:this.demoMan,t0:t}}
+    else if(s[1]==='play')this.startPlay(t)}
+   if(this.ghost&&t-this.ghost.t0>.75){const gh=this.ghost;this.ghost=null;if(gh.tg&&this.alive(gh.tg))this.deploy(gh.i,gh.tg,t,true)}}
+  if(this.phase==='play'){const pt=t-this.playT0;
+   while(this.pi<this.plan.length&&pt>=this.plan[this.pi].t){const s=this.plan[this.pi++];this.spawn(s.type,s.lane,t,false,s.flank)}
+   if(pt>=this.dur){this.startEnd(t,true);return}}
+  // 男たち
+  const speedN=H*.068,speedA=H*.056;
+  for(const m of this.men){const agit=this.men.some(a=>a.type==='a'&&['walk','wind','cool'].includes(a.state)&&Math.hypot(a.x-m.x,a.y-m.y)<W*.3);
+   m.incited=m.type==='n'&&(t<this.inciteUntil||agit);
+   if(m.state==='walk'){const v=(m.type==='a'?speedA*(m.flank?1.7:1):speedN)*(m.incited?1.5:1)*(m.demo?.35:1);m.y+=v*dt;const lx=this.laneX(m.lane);m.x+=clamp(lx-m.x,-v*dt*1.5,v*dt*1.5);
+    if(m.y>=g.throwY&&!m.demo){m.state='wind';m.t=t;m.wind=m.type==='a'?1.25:m.incited?1.0:1.55}}
+   else if(m.state==='wind'){if(t-m.t>=m.wind){this.throwStone(m,t,g);m.throws=(m.throws||0)+1;m.state=m.throws>=2?'idle':'cool';m.t=t}}
+   else if(m.state==='cool'){if(t-m.t>=1.5){m.state='wind';m.t=t;m.wind=m.type==='a'?1.1:m.incited?.95:1.4}}
+   else if(m.state==='pause'){if(t>=m.until){m.state=m.y>=g.throwY?'wind':'walk';m.t=t;m.wind=1.4}}
+   if(m.state!=='held'&&m.state!=='home'&&m.state!=='out'&&m.state!=='gone')m.prev=m.state==='pause'?'walk':m.state}
+  // 手伝いの人
+  for(const h of this.helpers){const sp=H*.6;
+   if(h.state==='go'){const tg=h.tg;if(!tg.isW&&!this.alive(tg)){h.state='back';continue}if(tg.isW&&tg.gone){h.state='back';continue}
+    const dx=tg.x-h.x,dy=tg.y-h.y,d=Math.hypot(dx,dy);if(d<14){h.state='work';h.t=t;if(!tg.isW){tg.prev=tg.state==='held'?tg.prev:tg.state;tg.state='held'}
+     h.dur=h.gold?.35:MATCH[h.k][tg.isW?'w':tg.type][1]}else{h.x+=dx/d*Math.min(d,sp*dt);h.y+=dy/d*Math.min(d,sp*dt)}}
+   else if(h.state==='work'){if(t-h.t>=h.dur){this.resolve(h,t);h.state='back'}}
+   else if(h.state==='back'){const r=this.cardRect(h.ci),tx=r.x+r.w/2,ty=r.y,dx=tx-h.x,dy=ty-h.y,d=Math.hypot(dx,dy),s2=H*.7*(h.carry?.7:1);if(d<10){h.state='done';this.cards[h.ci].busy=false}else{h.x+=dx/d*Math.min(d,s2*dt);h.y+=dy/d*Math.min(d,s2*dt)}}}
+  this.helpers=this.helpers.filter(h=>h.state!=='done');
+  for(const c of this.cards)if(c.k==='otouto'&&c.busy&&t>=c.cdUntil)c.busy=false;
+  // 騒ぎ
+  if(this.phase==='play'){const w=this.wounded.filter(x=>!x.gone).length;this.noise=Math.max(0,this.noise+(w*.5-.9)*dt)}
+  // 一人きりで頭に血が上ると、ケンカ屋が勝手に近所の男へ
+  if(this.solo&&this.gauge>=1&&!this.cards[0].busy){const ns=this.men.filter(m=>m.type==='n'&&this.alive(m)&&m.state!=='held'&&!m.targeted).sort((a,b)=>b.y-a.y);
+   if(ns.length){this.gauge=.35;this.deploy(0,ns[0],t,true);say('兄ちゃん、やめて！',1400);SFX.shout();flash('rgba(200,20,20,.35)',.3)}}
+  this.moveBits(t,dt,g);
+  if(this.noise>=100&&!this.end)this.startEnd(t,false)},
+ throwStone(m,t,g){const x1=clamp(m.x+(Math.random()-.5)*W*.3,W*.1,W*.9);this.stones.push({x0:m.x,y0:m.y-6,x1,y1:g.roadY+g.roadH*.5,t0:t,dur:.55,a:m.type==='a'});this.st.thrown+=0},
+ moveBits(t,dt,g){
+  for(const s of this.stones){if(!s.landed&&t-s.t0>=s.dur){s.landed=true;if(this.end)continue;this.noise+=s.a?12:8;this.st.thrown++;SFX.stone();shake(3,.15);burst(s.x1,s.y1,'#9a9488',6,120);
+    if(Math.random()<(this.solo?.5:.3)&&this.wounded.filter(w=>!w.gone).length<6)this.wounded.push({x:s.x1,y:s.y1+4,isW:true,t});this.addBlood(.05,t);
+    if(this.st.thrown===1)this.line(t,'石が……！ 馬車の道に人がいるのに',1600)}}
+  this.stones=this.stones.filter(s=>!s.landed||t-s.t0<1.2);
+  for(const m of this.men){if(m.state==='home'){m.y-=H*.05*dt;m.fade=(m.fade||0)+dt*.5}if(m.state==='out'){m.y+=(m.vy||-H)*dt;m.spin=(m.spin||0)+dt*12}}
+  this.men=this.men.filter(m=>!(m.state==='gone'||(m.state==='home'&&m.fade>=1)||(m.state==='out'&&m.y<-40)));
+  this.wounded=this.wounded.filter(w=>!w.gone)},
+ startEnd(t,ok){this.end={ok,t0:t};this.drag=null;
+  if(ok){say(this.solo?'……':'通った……！ 誰も、斬られてない',2400);SFX.win()}
+  else{say(this.solo?'兄ちゃん、ひとりじゃ……無理だよ……':'兄ちゃん……！ 衛兵が……！',2400);SFX.bad();flash('rgba(200,20,20,.5)',.6);shake(10,.6)}},
+ updEnd(t){if(t-this.end.t0>3.2)this.done()},
+ bot(t){if(t<this.botNext||this.phase!=='play'||this.end)return;this.botNext=t+.2;const T=this.targets();
+  if(BOT==='human'){if(t<(this.hNext||0))return;const pairs=[];
+   this.cards.forEach((c,i)=>{if(c.busy)return;for(const tg of T){if(tg.targeted)continue;const typ=tg.isW?'w':tg.type;let s=-1;
+    if(c.k==='otouto'){if(typ==='n')s=tg.y}else if(c.k==='kenka'&&this.goldReady){if(typ==='a')s=900+tg.y}else if(MATCH[c.k][typ][0]==='good')s=tg.y+(tg.state==='wind'||tg.state==='cool'?250:0);
+    if(s>=0)pairs.push([s,i,tg])}});
+   if(!pairs.length)return;pairs.sort((x,y)=>y[0]-x[0]);let [,i,tg]=pairs[0];if(R()<.15){const fr=this.cards.map((c,j)=>j).filter(j=>!this.cards[j].busy);i=fr[Math.floor(R()*fr.length)]}
+   this.deploy(i,tg,t);this.hNext=t+(+(Q.get('think')||1.0))+R()*.5;return}
+  if(BOT==='bad'){const free=this.cards.map((c,i)=>i).filter(i=>!this.cards[i].busy);if(free.length&&T.length&&R()<.5){const i=free[Math.floor(R()*free.length)],tg=T[Math.floor(R()*T.length)];if(!tg.targeted)this.deploy(i,tg,t)}return}
+  for(let i=0;i<this.cards.length;i++){const c=this.cards[i];if(c.busy)continue;let best=null,bs=-1;
+   for(const tg of T){if(tg.targeted)continue;const typ=tg.isW?'w':tg.type;let s;
+    if(c.k==='otouto'){if(typ!=='n')continue;s=tg.y+(tg.state==='wind'?200:0)}
+    else if(c.k==='kenka'&&this.goldReady){if(typ!=='a')continue;s=1000+tg.y}
+    else{if(MATCH[c.k][typ][0]!=='good')continue;s=tg.y+(tg.state==='wind'||tg.state==='cool'?300:0)+(typ==='w'?100:0)}
+    if(s>bs){bs=s;best=tg}}
+   if(best)this.deploy(i,best,t)}},
+ done(){if(this.fin)return;this.fin=true;const st=this.st,ok=this.end.ok&&!this.solo;
+  const early=Math.max(1,this.plan.filter(p=>p.t<=this.dur-6).length);let raw=clamp(st.stopped/early,0,1)-st.bad*.06;raw=clamp(raw,0,1);
+  const acc=ok?Math.max(.7,raw):Math.min(.69,raw);
+  const sayText=this.solo?'兄ちゃん、ひとりで全部止めようとしてた。……誰にも頼まないで':ok?(acc>=.9?'見てた？ 誰も斬られてない。兄ちゃんが頼んだからだよ':'通った！ みんな、兄ちゃんに頼まれて動いてくれた'):'兄ちゃん、もう一回。みんながいるよ';
+  finish({kind:'saihai',key:'sh'+this.round+(this.hard?'h':''),acc,pass:ok,title:'下町の采配 — 行列の日 '+this.round+'回目'+(this.hard?'（挑戦）':''),
+   lines:['止めた <b>'+st.stopped+'</b> 人（うち よそ者 '+st.stoppedA+'）　運んだけが人 '+st.carried,'投げられた石 '+st.thrown+'　近所の人を殴った '+st.bad+(st.gold?'　ためた一撃 '+st.gold:''),ok?'<b>馬車が通った</b>':'騒ぎが大きくなり、衛兵が来た'],
+   who:'窓の弟',sayText,special:ok&&acc>=.9&&!this.solo?'弟「……兄ちゃん、今日は自分のために怒ってなかったね」（特別な一言・仮）':'',
+   extra:{round:this.round,cards:this.cards.map(c=>c.k).join(','),stopped:st.stopped,thrown:st.thrown,bad:st.bad}})},
+ /* 絵（上から見た下町の通り） */
+ draw(t){const g=this.geo();fxBegin();
+  // 通り
+  cx.fillStyle='#24222a';cx.fillRect(0,0,W,H);
+  cx.strokeStyle='rgba(255,255,255,.04)';cx.lineWidth=1;for(let y=0;y<g.roadY;y+=22){cx.beginPath();cx.moveTo(W*.1,y);cx.lineTo(W*.9,y);cx.stroke();for(let x=W*.1+(y/22%2)*18;x<W*.9;x+=36){cx.beginPath();cx.moveTo(x,y);cx.lineTo(x,y+22);cx.stroke()}}
+  // 長屋（左右）
+  for(const side of [0,1]){const x0=side?W*.9:0;cx.fillStyle='#121016';cx.fillRect(x0,0,W*.1,g.roadY);for(let y=10;y<g.roadY;y+=70){cx.fillStyle='#2b2018';cx.fillRect(x0+(side?0:W*.02),y,W*.08,56);
+    const lg=cx.createRadialGradient(x0+W*.05,y+28,2,x0+W*.05,y+28,40);lg.addColorStop(0,'rgba(255,170,80,.35)');lg.addColorStop(1,'rgba(0,0,0,0)');cx.fillStyle=lg;cx.fillRect(x0-30,y-12,W*.1+60,80)}}
+  // 投げる線（ここまで来たら石を投げる）
+  cx.strokeStyle='rgba(255,120,90,.28)';cx.setLineDash([6,8]);cx.lineWidth=2;cx.beginPath();cx.moveTo(W*.1,g.throwY+12);cx.lineTo(W*.9,g.throwY+12);cx.stroke();cx.setLineDash([]);cx.fillStyle='rgba(255,140,110,.6)';cx.font='10px '+FONT;cx.textAlign='right';cx.fillText('ここまで来ると投げる',W*.89,g.throwY+24);
+  // 行列の道
+  cx.fillStyle='#4a4033';cx.fillRect(0,g.roadY,W,g.roadH);cx.fillStyle='#3a3228';cx.fillRect(0,g.roadY,W,3);cx.fillRect(0,g.roadY+g.roadH-3,W,3);
+  cx.fillStyle='#0c0a0a';for(let x=8;x<W;x+=17){cx.beginPath();cx.arc(x,g.roadY+g.roadH+5,4.5,0,7);cx.fill()}
+  cx.fillStyle='rgba(255,230,180,.5)';cx.font='11px '+FONT;cx.textAlign='left';cx.fillText('行列の道',6,g.roadY+12);
+  // 落ちた石
+  cx.fillStyle='#7d786e';for(const d of this.drops){cx.beginPath();cx.arc(d.x,d.y,3,0,7);cx.fill()}
+  // けが人
+  for(const w of this.wounded){if(w.gone)continue;cx.save();cx.translate(w.x,w.y);cx.rotate(.9);cx.fillStyle='#5b3d28';cx.beginPath();cx.ellipse(0,0,10,6,0,0,7);cx.fill();cx.fillStyle='#21160e';cx.beginPath();cx.arc(11,0,5,0,7);cx.fill();cx.restore();
+   cx.strokeStyle='rgba(255,90,90,'+(.5+.4*Math.sin(t*6))+')';cx.lineWidth=2;cx.beginPath();cx.arc(w.x,w.y,15,0,7);cx.stroke()}
+  // 男たち
+  for(const m of this.men)this.drawMan(t,m,g);
+  // 手伝いの人
+  for(const h of this.helpers){const c=CARD[h.k];cx.save();cx.translate(h.x,h.y);
+   if(h.state==='work'){const j=Math.sin(t*30)*2;cx.translate(j,0);if(h.k==='kenka'||h.k==='oyakata'){cx.fillStyle='rgba(220,200,170,.35)';cx.beginPath();cx.arc(0,-4,20+Math.sin(t*20)*3,0,7);cx.fill()}}
+   if(h.gold){cx.shadowColor='#ffd25a';cx.shadowBlur=18}
+   cx.fillStyle=c.col;cx.beginPath();cx.ellipse(0,4,11,8,0,0,7);cx.fill();cx.fillStyle='#1a120c';cx.beginPath();cx.arc(0,-2,7,0,7);cx.fill();cx.shadowBlur=0;
+   cx.strokeStyle=c.col;cx.lineWidth=2;cx.beginPath();cx.arc(0,-2,8.5,0,7);cx.stroke();
+   cx.fillStyle='#fff';cx.font='bold 9px '+FONT;cx.textAlign='center';cx.fillText(c.ch,0,1);cx.restore()}
+  // 石
+  for(const s of this.stones){const k=clamp((t-s.t0)/s.dur,0,1);if(s.landed)continue;const x=lerp(s.x0,s.x1,k),y=lerp(s.y0,s.y1,k)-Math.sin(k*Math.PI)*50;cx.fillStyle='#bdb6a8';cx.beginPath();cx.arc(x,y,4+Math.sin(k*Math.PI)*2,0,7);cx.fill()}
+  // 弟の声の輪
+  this.rings=(this.rings||[]).filter(r=>t-r.t0<.7);for(const r of this.rings){const k=(t-r.t0)/.7;cx.strokeStyle='rgba(150,190,255,'+(1-k)+')';cx.lineWidth=3;for(let i=0;i<3;i++){const kk=clamp(k-i*.12,0,1);cx.beginPath();cx.arc(lerp(r.x,r.tx,kk),lerp(r.y,r.ty,kk),10+kk*W*.14,0,7);cx.stroke()}}
+  // 終わり（馬車・衛兵）
+  if(this.end){const k=t-this.end.t0;if(this.end.ok){const x=lerp(-W*.4,W*1.2,clamp(k/2.6,0,1)),y=g.roadY+g.roadH*.5;cx.fillStyle='#0b0a0e';cx.fillRect(x-40,y-11,54,22);cx.fillStyle='#d9b45a';cx.fillRect(x-38,y-9,50,3);
+    for(const hx of [x+24,x+44]){cx.fillStyle='#0b0a0e';cx.beginPath();cx.ellipse(hx,y,11,5,0,0,7);cx.fill()}}
+   else{cx.fillStyle='rgba(120,0,0,'+clamp(k/1.5,0,.35)+')';cx.fillRect(0,0,W,g.roadY+g.roadH);for(let i=0;i<5;i++){const x=lerp(-20,W*.15+i*W*.17,clamp(k/1.2,0,1));const y=g.roadY+g.roadH*.5;cx.fillStyle='#0b0a0e';cx.beginPath();cx.arc(x,y,8,0,7);cx.fill();cx.strokeStyle='#c8c8d0';cx.lineWidth=1.5;cx.beginPath();cx.moveTo(x,y);cx.lineTo(x+6,y-26);cx.stroke()}}}
+  // 札
+  this.drawCards(t,g);
+  // 引いている線
+  if(this.drag&&Math.hypot(this.drag.x-this.drag.sx,this.drag.y-this.drag.sy)>8){const r=this.cardRect(this.drag.i),c=CARD[this.cards[this.drag.i].k];cx.strokeStyle=c.col;cx.lineWidth=4;cx.setLineDash([8,6]);cx.beginPath();cx.moveTo(r.x+r.w/2,r.y);cx.lineTo(this.drag.x,this.drag.y);cx.stroke();cx.setLineDash([]);
+   const tg=this.nearest(this.drag.x,this.drag.y);if(tg){cx.strokeStyle='#fff';cx.lineWidth=2.5;cx.beginPath();cx.arc(tg.x,tg.y,18,0,7);cx.stroke()}}
+  if(this.sel>=0&&!this.drag){const r=this.cardRect(this.sel);cx.fillStyle='#fff';cx.font='12px '+FONT;cx.textAlign='center';cx.fillText('↑ 向かわせる人をタップ',W/2,r.y-8)}
+  if(this.ghost)this.drawGhostDrag(t);
+  fxEnd();
+  // ゲージ（采配: 1回目は赤＝自分のための血、3回目は金＝人のための怒り）
+  drawGauge(this.gauge,this.solo?0:1,t,this.bloodFlashAt);
+  if(!this.solo&&this.goldReady){cx.fillStyle='#ffd25a';cx.font='bold 11px '+FONT;cx.textAlign='left';cx.fillText('',0,0)}
+  // 上の帯: 騒ぎと馬車
+  const bw=W-110;cx.fillStyle='#000b';rrect(28,6,bw,30,6);cx.fill();cx.fillStyle='#e8dcc4';cx.font='bold 12px '+FONT;cx.textAlign='left';cx.fillText('騒ぎ',34,19);
+  cx.fillStyle='#3a1515';rrect(62,11,bw-42,8,4);cx.fill();const nz=clamp(this.noise/100,0,1);cx.fillStyle=nz>.7?'#ff4a3a':'#d0603a';rrect(62,11,(bw-42)*nz,8,4);cx.fill();
+  const pk=this.phase==='play'?clamp((t-this.playT0)/this.dur,0,1):0;cx.fillStyle='#e8dcc4';cx.fillText('馬車',34,32);cx.fillStyle='#2a2a33';rrect(62,25,bw-42,6,3);cx.fill();cx.fillStyle='#d9b45a';rrect(62,25,(bw-42)*pk,6,3);cx.fill();
+  this.drawWindow(t);
+  if(this.end&&!this.end.ok){cx.fillStyle='rgba(5,6,10,'+clamp((t-this.end.t0-1.2)/1.5,0,.6)+')';cx.fillRect(0,0,W,H)}},
+ drawMan(t,m,g){cx.save();cx.translate(m.x,m.y);cx.scale(1.35,1.35);if(m.state==='home')cx.globalAlpha=1-clamp(m.fade||0,0,1);if(m.state==='out')cx.rotate(m.spin||0);
+  const walk=m.state==='walk'?Math.sin(t*10+m.ph)*2:0;
+  if(m.incited&&this.alive(m)){cx.fillStyle='rgba(255,60,40,'+(.18+.1*Math.sin(t*8))+')';cx.beginPath();cx.arc(0,0,19,0,7);cx.fill()}
+  if(m.type==='n'){cx.fillStyle='#6b4a2e';cx.beginPath();cx.ellipse(0,2+walk*.3,12,8,0,0,7);cx.fill();cx.fillStyle='#24180f';cx.beginPath();cx.arc(0,-3,6.5,0,7);cx.fill();cx.strokeStyle='#ddd0b0';cx.lineWidth=2.2;cx.beginPath();cx.arc(0,-3,5.5,Math.PI*1.1,Math.PI*1.9);cx.stroke()}
+  else{cx.fillStyle='#16182a';cx.beginPath();cx.ellipse(0,3+walk*.3,15,10,0,0,7);cx.fill();cx.strokeStyle='#b3242a';cx.lineWidth=2.5;cx.beginPath();cx.moveTo(-12,4);cx.lineTo(12,1);cx.stroke();cx.fillStyle='#07070c';cx.beginPath();cx.arc(0,-3,10,0,7);cx.fill();cx.fillStyle='#1d1f33';cx.beginPath();cx.arc(0,-3,5.5,0,7);cx.fill()}
+  // 石と振りかぶり（予備動作）
+  if(['walk','wind','cool','pause','held'].includes(m.state)&&!(m.throws>=2)){let ax=9,ay=-1;if(m.state==='wind'){const k=clamp((t-m.t)/m.wind,0,1);ax=8;ay=-6-k*10;cx.strokeStyle='rgba(255,80,60,'+(.4+.6*k)+')';cx.lineWidth=2;cx.beginPath();cx.arc(ax,ay,6+Math.sin(t*20)*1.5+k*3,0,7);cx.stroke()}
+   cx.strokeStyle=m.type==='n'?'#6b4a2e':'#16182a';cx.lineWidth=3.5;cx.beginPath();cx.moveTo(6,1);cx.lineTo(ax,ay);cx.stroke();if(m.state!=='cool'||t-m.t>.6){cx.fillStyle='#a8a296';cx.beginPath();cx.arc(ax,ay,3.4,0,7);cx.fill()}}
+  if(m.demo&&this.alive(m)){cx.fillStyle='#fff';cx.font='bold 9px '+FONT;cx.textAlign='center';cx.fillText(m.type==='n'?'近所の人':'よそ者',0,-16)}
+  if(m.state==='pause'){cx.fillStyle='#bcd0ff';cx.font='bold 12px '+FONT;cx.textAlign='center';cx.fillText('…',0,-14)}
+  if(m.targeted&&m.state!=='held'){cx.strokeStyle='rgba(255,255,255,.6)';cx.lineWidth=1.5;cx.setLineDash([3,3]);cx.beginPath();cx.arc(0,0,17,0,7);cx.stroke();cx.setLineDash([])}
+  cx.restore()},
+ drawCards(t,g){for(let i=0;i<this.cards.length;i++){const c=this.cards[i],C=CARD[c.k],r=this.cardRect(i);const glow=c.k==='kenka'&&this.goldReady;
+   cx.save();if(glow){cx.shadowColor='#ffd25a';cx.shadowBlur=16+Math.sin(t*6)*6}
+   cx.fillStyle=this.sel===i?'#3a3424':'#1c1f2a';rrect(r.x,r.y,r.w,r.h,9);cx.fill();cx.shadowBlur=0;
+   cx.strokeStyle=glow?'#ffd25a':this.sel===i?'#fff':C.col;cx.lineWidth=glow||this.sel===i?3:1.5;rrect(r.x,r.y,r.w,r.h,9);cx.stroke();
+   // 影の顔
+   const fx=r.x+r.w/2,fy=r.y+r.h*.36,fr=Math.min(r.w*.22,r.h*.17);const bg=cx.createRadialGradient(fx,fy-fr*.3,2,fx,fy,fr*2.2);bg.addColorStop(0,C.col);bg.addColorStop(1,'rgba(0,0,0,0)');cx.fillStyle=bg;cx.fillRect(r.x+2,r.y+2,r.w-4,r.h*.62);
+   cx.save();cx.beginPath();rrect(r.x+2,r.y+2,r.w-4,r.h*.62,7);cx.clip();
+   const face=[{t:'e',x:fx,y:fy+fr*2.1,rx:fr*1.9,ry:fr*1.1},{t:'c',x:fx,y:fy,r:fr}];
+   if(c.k==='okami')face.push({t:'c',x:fx,y:fy-fr*.95,r:fr*.55});if(c.k==='oyakata')face.push({t:'p',p:[fx-fr*.8,fy+fr*.3,fx+fr*.8,fy+fr*.3,fx+fr*.3,fy+fr*1.5,fx-fr*.3,fy+fr*1.5]});
+   if(c.k==='isha')face.push({t:'e',x:fx,y:fy-fr*.7,rx:fr*1.1,ry:fr*.45});if(c.k==='otouto')face[1].r=fr*.88;
+   silhouette(face,'#ffe2b0',2,'#0b0a0e');cx.restore();
+   cx.fillStyle='#f2e8d2';cx.font='bold '+(r.w<64?12:13)+'px '+FONT;cx.textAlign='center';cx.fillText(C.name,fx,r.y+r.h*.77);
+   cx.fillStyle='#bdb3a0';cx.font=(r.w<64?9.5:10.5)+'px '+FONT;cx.fillText(C.hint,fx,r.y+r.h*.92);
+   if(c.busy){cx.fillStyle='rgba(10,10,14,.62)';rrect(r.x,r.y,r.w,r.h,9);cx.fill();cx.fillStyle='#cfd6e6';cx.font='11px '+FONT;cx.fillText(c.k==='otouto'?'息つぎ':'向かってる',fx,r.y+r.h*.5)}
+   cx.restore()}},
+ drawWindow(t){const x=W-80,y=40,w=68,h=58;cx.fillStyle='#3a2414';cx.fillRect(x-4,y-4,w+8,h+8);const g=cx.createRadialGradient(x+w/2,y+h*.4,2,x+w/2,y+h/2,w*.8);g.addColorStop(0,'#ffcc80');g.addColorStop(1,'#6a3a18');cx.fillStyle=g;cx.fillRect(x,y,w,h);
+  cx.save();cx.beginPath();cx.rect(x,y,w,h);cx.clip();const bob=Math.sin(t*2)*1;silhouette([{t:'e',x:x+w/2,y:y+h+6,rx:22,ry:16},{t:'c',x:x+w/2,y:y+h*.48+bob,r:11}],'#ffe2b0',2,'#0b0a0e');cx.restore();
+  cx.strokeStyle='#2a180c';cx.lineWidth=3;cx.beginPath();cx.moveTo(x+w/2,y);cx.lineTo(x+w/2,y+h*.25);cx.moveTo(x,y+h*.25);cx.lineTo(x+w,y+h*.25);cx.stroke()},
+ drawGhostDrag(t){const gh=this.ghost,k=clamp((t-gh.t0)/.75,0,1),tx=gh.tg.x,ty=gh.tg.y,x=lerp(gh.x0,tx,eio(k)),y=lerp(gh.y0,ty,eio(k));
+  cx.strokeStyle='rgba(255,255,255,.6)';cx.lineWidth=5;cx.setLineDash([8,6]);cx.beginPath();cx.moveTo(gh.x0,gh.y0);cx.lineTo(x,y);cx.stroke();cx.setLineDash([]);
+  cx.fillStyle='rgba(255,255,255,.9)';cx.strokeStyle='#000';cx.lineWidth=2;cx.beginPath();cx.arc(x,y,15,0,7);cx.fill();cx.stroke()},
+};
+
+/* ===== 共通の進行 ===== */
+let G=null,raf=0,IV=0,LAST=null;
+function gt(){return G?(performance.now()-G.t0)/1000:0}
+function startGame(o){o=Object.assign({tries:1},o);LAST=o;FX.pops=[];FX.parts=[];FX.rings=[];hushBubbles();
+ show('game');fit();const M=o.kind==='saihai'?SH:MK;G={o,M,t0:performance.now(),over:false,lastT:0,who:'親方'};M.fin=false;M.init(o);
+ LOG.push('→ '+(o.kind==='saihai'?'采配 '+(o.round||3)+'回目'+(o.hard?' 挑戦':'')+' 札:'+M.cards.map(c=>c.k).join(','):o.kind==='mikiri'?'見切り返し 段'+(o.lv+1)+' '+MK_LV[o.lv].name:o.kind)+(o.tries>1?'（'+o.tries+'回目の挑戦）':''));
+ cancelAnimationFrame(raf);clearInterval(IV);
+ if(AUTO)IV=setInterval(()=>frame(performance.now()),16);else raf=requestAnimationFrame(frame)}
+let hudCache='';
+function frame(){if(!G||G.over)return;const t=gt(),dt=clamp(t-G.lastT,0,.05);G.lastT=t;
+ if(AUTO&&G.M.bot)G.M.bot(t);G.M.update(t,dt);if(G.over)return;G.M.draw(t);
+ const h=G.M.hud(t),s=h[0]+'|'+h[1];if(s!==hudCache){hudCache=s;$('#gl').innerHTML=h[0];$('#gr').innerHTML=h[1]}
+ if(!AUTO)raf=requestAnimationFrame(frame)}
+// 入力
+let PD=null;
+function ppos(e){const r=cv.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}}
+cv.addEventListener('pointerdown',e=>{e.preventDefault();ac();if(!G||G.over)return;const p=ppos(e),t=gt();PD={x:p.x,y:p.y,t,sw:false};try{cv.setPointerCapture(e.pointerId)}catch(_){}
+ if(G.M===SH)SH.down(p.x,p.y,t)});
+cv.addEventListener('pointermove',e=>{if(!PD||!G||G.over)return;const p=ppos(e);if(G.M===SH){SH.move(p.x,p.y);return}
+ const dx=p.x-PD.x,dy=p.y-PD.y;if(!PD.sw&&Math.abs(dx)>24&&Math.abs(dx)>Math.abs(dy)*.8){PD.sw=true;MK.swipe(dx>0?1:-1,gt())}});
+cv.addEventListener('pointerup',e=>{if(!PD||!G||G.over){PD=null;return}const p=ppos(e);
+ if(G.M===SH)SH.up(p.x,p.y,gt());else if(!PD.sw){const dx=p.x-PD.x;if(Math.abs(dx)>24)MK.swipe(dx>0?1:-1,gt());else MK.tap(PD.t)}PD=null});
+cv.addEventListener('pointercancel',()=>{PD=null;if(G&&G.M===SH)SH.drag=null});
+document.addEventListener('keydown',e=>{if(!G||G.over||G.M!==MK)return;ac();const t=gt();
+ if(e.key==='ArrowLeft'||e.key==='a'){e.preventDefault();MK.swipe(-1,t)}else if(e.key==='ArrowRight'||e.key==='d'){e.preventDefault();MK.swipe(1,t)}else if(e.key===' '||e.key==='Enter'){e.preventDefault();MK.tap(t)}});
+$('#skip').onclick=()=>{if(G&&G.M.skipDemo)G.M.skipDemo(gt())};
+$('#back').onclick=()=>{if(G){G.over=true;clearInterval(IV);cancelAnimationFrame(raf)}menu();show('menu')};
+
+/* ===== 結果 ===== */
+function isStory(o){return o.kind==='raul30'||(o.kind==='saihai'&&(o.round||3)>=2)}
+function finish(r){const o=G.o;G.over=true;clearInterval(IV);cancelAnimationFrame(raf);hushBubbles();
+ const old=BEST[r.key];if(!old||r.acc>old.acc){BEST[r.key]={acc:r.acc};save('kenkaBest',BEST)}
+ $('#rt').textContent=r.title;
+ $('#rp').innerHTML='<span style="color:'+(r.pass?'#9fd29b':'#ff9a8a')+'">'+Math.round(r.acc*100)+'%　'+grade(r.acc)+'</span>'+(old&&r.acc>old.acc?' <small style="font-size:14px;color:#ffd27a">最高記録！</small>':'');
+ const note=o.kind==='saihai'&&(o.round||3)===1?'1回目は、ひとりでは止められない作り（物語では夜明けの水桶へ）':isStory(o)?(r.pass?'':(o.tries<2?'物語では、その場から1回だけやり直せる。2回負けたら夜明けの水桶へ':'2回負けた。物語では夜明けの水桶へ戻る')):o.kind==='raul'?'勝てない勝負。物語は負けても進む':r.pass?'物語では、今夜の給金が出る':'合格は70%から。物語では負けても進む（給金なし・女将の残り物）';
+ $('#rl').innerHTML=r.lines.filter(Boolean).join('<br>')+'<br><span style="color:#aeb8ca;font-size:13px">'+note+'</span>';
+ $('#rs').className=r.raulStyle?'raulsay':'say';$('#rs').textContent=r.who+'「'+r.sayText+'」';
+ $('#rx').innerHTML=r.special?'<div class="special"><b>特別な一言</b><br>'+r.special+'</div>':'';
+ const story=isStory(o),solo1=o.kind==='saihai'&&(o.round||3)===1;
+ const canRetry=story&&!r.pass&&o.tries<2;
+ $('#retry1').hidden=!canRetry;$('#retry1').textContent='その場からもう一回（あと1回）';
+ $('#cont').hidden=!EMBED;$('#cont').textContent=r.pass||!story?'つづける':(canRetry?'あきらめて夜明けへ':'夜明けへ戻る');
+ $('#again').hidden=!!EMBED&&(story||solo1);$('#again').className=EMBED?'btn sub':'btn';
+ $('#tomenu').hidden=!!EMBED;
+ const nx=$('#next');nx.hidden=true;if(!EMBED&&o.kind==='saihai'&&(o.round||3)>=3&&r.pass){nx.hidden=false;nx.textContent='続けて、最後の一人（ラウル 30秒）';nx.onclick=()=>startGame({kind:'raul30'})}
+ G.res=Object.assign({mg:'done',kind:o.kind,acc:r.acc,pass:!!r.pass,tries:o.tries},r.extra||{});
+ LOG.push('結果: '+Math.round(r.acc*100)+'% '+grade(r.acc)+(r.pass?' 合格':' 不合格')+' ／ '+r.lines.filter(Boolean).join(' ／ ').replace(/<[^>]+>/g,'')+' ／ '+r.who+'「'+r.sayText+'」'+(r.special?' ／ 特別: '+r.special:''));
+ menu();show('result');
+ if(AUTO){let d=$('#report');if(!d){d=document.createElement('div');d.id='report';document.body.appendChild(d)}d.textContent=(ERR.length?'エラー: '+ERR.join(' / '):'結果: 最後まで通った')+'\n'+LOG.join('\n');
+  if(EMBED)setTimeout(()=>{if(!$('#retry1').hidden)$('#retry1').click();else $('#cont').click()},400)}}
+function grade(a){return a>=.9?'優':a>=.7?'良（合格）':a>=.5?'可（もう少し）':'不合格'}
+$('#again').onclick=()=>startGame(Object.assign({},LAST,{tries:1}));
+$('#retry1').onclick=()=>startGame(Object.assign({},LAST,{tries:(LAST.tries||1)+1}));
+$('#tomenu').onclick=()=>{menu();show('menu')};
+$('#cont').onclick=()=>{if(G&&G.res)parent.postMessage(G.res,'*')};
+
+/* ===== メニュー ===== */
+const CHIP={okami:true,oyakata:true,isha:true,otouto:true};
+function bestTxt(k){const r=BEST[k];return r?'最高 '+Math.round(r.acc*100)+'%'+(r.acc>=.7?' <span class="ok">合格</span>':''):'まだ'}
+function mkBtn(el,html,cls,fn){const b=document.createElement('button');b.innerHTML=html;if(cls)b.className=cls;b.onclick=()=>{ac();fn()};el.appendChild(b)}
+function menu(){const a=$('#lvMk');a.innerHTML='';
+ MK_LV.forEach((c,i)=>mkBtn(a,'段'+(i+1)+' '+c.name+'<small>'+bestTxt('mk'+i)+'</small>',i===3?'top':'',()=>startGame({kind:'mikiri',lv:i})));
+ mkBtn(a,'特別な段 ラウル<small>勝てない相手。何発見切れるか　'+bestTxt('raul')+'</small>','raul wide',()=>startGame({kind:'raul'}));
+ mkBtn(a,'ラウル — 30秒倒れない<small>行列の日3回目の最後　'+bestTxt('raul30')+'</small>','raul wide',()=>startGame({kind:'raul30'}));
+ const b=$('#lvSh');b.innerHTML='';
+ mkBtn(b,'1回目<small>ケンカ屋ひとり</small>','',()=>startGame({kind:'saihai',round:1}));
+ mkBtn(b,'3回目<small>集めた人と　'+bestTxt('sh3')+'</small>','',()=>startGame({kind:'saihai',round:3,cards:Object.keys(CHIP).filter(k=>CHIP[k])}));
+ mkBtn(b,'3回目・挑戦<small>よそ者が裏道から回り込む　'+bestTxt('sh3h')+'</small>','top wide',()=>startGame({kind:'saihai',round:3,hard:true,cards:Object.keys(CHIP).filter(k=>CHIP[k])}));
+ const c=$('#chips');c.innerHTML='3回目に来てくれた人: ';for(const k of Object.keys(CHIP)){const x=document.createElement('button');x.textContent=CARD[k].name;x.className=CHIP[k]?'on':'';x.onclick=()=>{CHIP[k]=!CHIP[k];menu()};c.appendChild(x)}}
+menu();
+
+/* ===== 重ねて開くとき・自動 ===== */
+function optsFromQuery(kind){const o={kind};if(kind==='mikiri'){o.lv=clamp(+(Q.get('lv')||0),0,3);if(Q.get('opp'))o.opp=Q.get('opp')}
+ if(kind==='saihai'){o.round=+(Q.get('round')||3);if(Q.get('cards'))o.cards=Q.get('cards').split(',');o.hard=Q.get('hard')==='1'}return o}
+if(EMBED){const o=optsFromQuery(EMBED);$('#htitle').textContent={mikiri:'見切り返し',raul:'ラウル',raul30:'ラウル — 30秒',saihai:'下町の采配'}[EMBED]||'ケンカ屋';
+ $('#eit').textContent={mikiri:'見切り返し',raul:'ラウル',raul30:'ラウル — 30秒倒れない',saihai:'下町の采配'}[EMBED];
+ $('#eip').innerHTML=EMBED==='saihai'?(o.round===1?'石を持った男たちが来る。<br>下の札を、男へスワイプして向かわせる。':'下の札（来てくれた近所の人）を、石を持った男へスワイプして向かわせる。<br>馬車が通るまで、石を投げさせない。'):
+  EMBED==='raul30'?'勝たなくていい。<br>肩と足を見てかわし、30秒、立っていろ。':'相手の肩と足を見て、左右にスワイプでかわす。<br>よろけたら、タップで打つ。';
+ $('#eigo').onclick=()=>{ac();startGame(o)};show('eintro');if(AUTO)setTimeout(()=>$('#eigo').click(),200)}
+else if(AUTO){startGame(optsFromQuery(AUTO))}
+</script>
+</body>
+</html>

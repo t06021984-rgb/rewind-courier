@@ -47,6 +47,8 @@ section.on{display:flex}
 .btn{background:#3b3324;border:1px solid #8a7444;border-radius:8px;padding:11px 8px;font-size:16px;color:#ffe9b8}
 .btn.sub{background:#24293a;border-color:#4a5268;color:#c9d1e2;font-size:14px}
 #report{white-space:pre;font-size:11px}
+#eintro{padding:22px 18px;gap:14px;justify-content:center}
+#eintro h2{color:#ffd27a;font-size:22px}#eintro p{font-size:15px;line-height:1.8;color:#e8e0cc}
 </style>
 </head>
 <body>
@@ -65,9 +67,10 @@ section.on{display:flex}
   <div id="ghud"><span id="gl"></span><span id="gr"></span></div>
   <div id="stage"><canvas id="cv"></canvas><div id="bubble"></div></div>
  </section>
+ <section id="eintro"><h2 id="eit"></h2><p id="eip"></p><button class="btn" id="eigo">はじめる</button></section>
  <section id="result">
   <h2 id="rt"></h2><div class="pass" id="rp"></div><div class="lines" id="rl"></div><div id="rg"></div><div class="baa" id="rb"></div>
-  <button class="btn" id="again">もう一回</button><button class="btn sub" id="tomenu">えらび直す</button>
+  <button class="btn" id="cont" hidden>つづける</button><button class="btn" id="again">もう一回</button><button class="btn sub" id="tomenu">えらび直す</button>
  </section>
 </div>
 <script>
@@ -75,10 +78,12 @@ section.on{display:flex}
 const $=s=>document.querySelector(s);
 const Q=new URLSearchParams(location.search),AUTO=Q.get('auto'),AUTOLV=+(Q.get('lv')||1),BOT=Q.get('bot')||'good';
 const LOG=[];
+// 12-25 縦切り（ryoriban.html）に重ねて開くとき: ?embed=dish|peel&lv=0。終わったら親に結果を送る
+const EMBED=Q.get('embed'),EMLV=+(Q.get('lv')||0);
 const cv=$('#cv'),cx=cv.getContext('2d');
 let W=0,H=0,DPR=1;
 function fit(){const r=$('#stage').getBoundingClientRect();DPR=Math.min(2,window.devicePixelRatio||1);W=r.width;H=r.height;cv.width=W*DPR;cv.height=H*DPR;cx.setTransform(DPR,0,0,DPR,0,0)}
-function show(id){document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id===id));$('#back').hidden=id!=='game'}
+function show(id){document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id===id));$('#back').hidden=id!=='game'||!!EMBED}
 let AC=null;function snd(f,d=.08,type='square',v=.05){if(AUTO)return;try{AC=AC||new AudioContext();const o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.value=f;g.gain.value=v;o.connect(g);g.connect(AC.destination);const t=AC.currentTime;g.gain.exponentialRampToValueAtTime(.0001,t+d);o.start(t);o.stop(t+d)}catch(e){}}
 let bubT=null,baaBump=0;function say(t,ms=2600,big=false){const b=$('#bubble');b.className=big?'big':'';b.innerHTML=big?t:'<small>洗い場の婆さん</small>'+t;baaBump=performance.now();clearTimeout(bubT);bubT=setTimeout(()=>{b.innerHTML=''},ms);LOG.push('  婆さん: '+t)}
 function shake(){const s=$('#stage');s.classList.remove('shake');void s.offsetWidth;s.classList.add('shake')}
@@ -129,6 +134,13 @@ function menu(){for(const g of ['dish','peel']){const el=$(g==='dish'?'#lvDish':
   b.innerHTML='段'+(i+1)+' '+n+'<small>'+(r?'最高 '+Math.round(r.acc*100)+'%'+(r.acc>=PASS?' <span class="ok">合格</span>':''):'まだ')+'</small>';
   b.onclick=()=>start(g,i);el.appendChild(b)})}}
 menu();
+if(EMBED){document.querySelector('header span').textContent=EMBED==='dish'?'皿洗い':'芋むき';$('#tomenu').hidden=true;
+ $('#eit').textContent=EMBED==='dish'?'皿洗い — 皿の拍子':'芋むき';
+ $('#eip').innerHTML=EMBED==='dish'?'上から落ちてくる皿が、下の輪に重なった瞬間にたたく。<br>油の皿は1回。黒い焦げの長い皿は連打。ヒビの皿はたたかずに見送る。'
+  :'芋がくるくる回り、上から皮がむけていく。<br>むけ目が下の緑の帯に来た瞬間、芋をたたいて止める。<br>早いと皮が残り、遅いと削りすぎ。';
+ $('#eigo').onclick=()=>start(EMBED,EMLV);
+ $('#cont').onclick=()=>parent.postMessage({mg:'done',kind:G.kind,acc:G.acc},'*');
+ show('eintro')}
 
 /* ===== 共通の進行 ===== */
 let G=null,raf=0,G_iv=0;
@@ -154,8 +166,9 @@ function finish(){
  if(!old||r.acc>old.acc){BEST[key]={acc:r.acc};localStorage.setItem('mg4best',JSON.stringify(BEST))}
  $('#rt').textContent=(G.kind==='dish'?'皿洗い':'芋むき')+' 段'+(G.lv+1)+' '+LVNAME[G.lv];
  $('#rp').innerHTML='<span style="color:'+(pass?'#9fd29b':'#ff9a8a')+'">'+Math.round(r.acc*100)+'%　'+grade(r.acc)+'</span>'+(old&&r.acc>old.acc?' <small style="font-size:14px;color:#ffd27a">最高記録！</small>':'');
- $('#rl').innerHTML=r.lines.join('<br>')+'<br><span style="color:#aeb8ca;font-size:13px">'+(pass?'物語では、この段の日を先へ進められる':'合格は70%から。物語では、合格するまでこの日をくり返す')+'</span>';
- const g=GOSSIP[G.kind][G.lv];$('#rg').innerHTML=pass?'<div class="gossip"><b>'+(G.lv===3?'特別な噂':'聞けた噂')+'</b><br>「'+g.replace('【特別】','')+'」</div>':'';
+ $('#rl').innerHTML=r.lines.join('<br>')+'<br><span style="color:#aeb8ca;font-size:13px">'+(EMBED?(pass?'':'合格は70%から。もう一回やってもいいし、このまま進んでもいい'):pass?'物語では、この段の日を先へ進められる':'合格は70%から。物語では、合格するまでこの日をくり返す')+'</span>';
+ G.acc=r.acc;if(EMBED){$('#cont').hidden=false;$('#again').className='btn sub'}
+ const g=GOSSIP[G.kind][G.lv];$('#rg').innerHTML=pass&&!EMBED?'<div class="gossip"><b>'+(G.lv===3?'特別な噂':'聞けた噂')+'</b><br>「'+g.replace('【特別】','')+'」</div>':'';
  $('#rb').textContent='婆さん「'+r.baa+'」';
  LOG.push('結果: '+Math.round(r.acc*100)+'% '+grade(r.acc)+' ／ '+r.lines.join(' ／ ').replace(/<[^>]+>/g,''));
  menu();show('result');

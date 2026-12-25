@@ -320,6 +320,7 @@ function startDay(day,node){S.day=day;S.dayStart=node;S.snap=clone(S.world);S.pa
 async function go(id){
  S.node=id;save();LOG.push((FF?'  ≫ ':'→ ')+id);
  if(id==='@dish'){FF=null;return dish()}
+ if(id==='@peel'){FF=null;return peel()}
  if(id==='@end')return ending();
  if(id.startsWith('@die:'))return death(id.slice(5));
  const n=N[id];if(!n){LOG.push('NG 場面がない: '+id);return report(false)}
@@ -427,26 +428,32 @@ async function death(kind){
  return restart();
 }
 
-/* ===== 皿洗い ===== */
+/* ===== ミニゲーム（12-25: ミニゲーム試作4の見習いの段を重ねて開く。絵が重いので、このページには埋め込まない）
+   公開: minigame4.html ／ 手元: 試作_ミニゲーム_v4_2026-12-24.html（同じフォルダ）。終わると postMessage で結果（acc 0〜1）が来る ===== */
+const MG_SRC=location.protocol==='file:'?'試作_ミニゲーム_v4_2026-12-24.html':'minigame4.html';
+function minigame(kind){return new Promise(fin=>{
+ const box=document.createElement('div');box.id='mgbox';box.style.cssText='position:fixed;inset:0;z-index:60;background:#0b0d12';
+ box.innerHTML='<iframe src="'+MG_SRC+'?embed='+kind+'&lv=0" style="border:0;width:100%;height:100%" allow="autoplay"></iframe>';
+ document.body.appendChild(box);
+ function on(e){if(!e.data||e.data.mg!=='done')return;window.removeEventListener('message',on);box.remove();fin(e.data.acc||0)}
+ window.addEventListener('message',on)})}
 async function dish(){
  setScene({place:'洗い場'});
- $('#name').textContent=dn('婆さん');$('#txt').textContent='皿は4枚。汚れをこすって落としな！\n（汚れをタップ・15秒）';
+ $('#name').textContent=dn('婆さん');$('#txt').textContent='落ちてくる皿が輪に重なったら、たたきな！ ヒビの皿は見送るんだよ';
  if(AUTO){S.world.dish=4;LOG.push('  皿洗い: 自動で4枚');return go('d1_dish_after')}
  await choose([{t:'はじめる'}]);
- const o=ov('dark','<div class="ovtxt" id="gcount"></div><div id="game"><div class="plate"></div></div><div class="tbar"><i></i></div>');
- const game=o.querySelector('#game'),bar=o.querySelector('.tbar i'),cnt=o.querySelector('#gcount');
- const TOTAL=15000,PLATES=4;let done=0,t0=performance.now(),over=false;
- await new Promise(fin=>{
-  function plate(){game.querySelectorAll('.stain').forEach(s=>s.remove());cnt.textContent='皿 '+(done+1)+' / '+PLATES;
-   let left=3;for(let i=0;i<3;i++){const a=Math.random()*6.28,r=25+Math.random()*70;const s=document.createElement('div');s.className='stain';
-    s.style.left=(150+Math.cos(a)*r)+'px';s.style.top=(150+Math.sin(a)*r)+'px';
-    s.onpointerdown=e=>{e.stopPropagation();if(over)return;beep(500+left*120,.05);s.remove();if(--left===0){done++;sfx.ok();if(done>=PLATES)end();else plate()}};game.appendChild(s)}}
-  function end(){if(over)return;over=true;fin()}
-  (function loop(){if(over)return;const p=1-(performance.now()-t0)/TOTAL;bar.style.width=Math.max(0,p*100)+'%';if(p<=0)end();else requestAnimationFrame(loop)})();
-  plate();
- });
- ovOff();S.world.dish=done;save();
+ const acc=await minigame('dish');
+ S.world.dish=acc>=.7?4:acc>=.5?2:0;S.world.dishAcc=acc;save();LOG.push('  皿洗い: '+Math.round(acc*100)+'%');
  return go('d1_dish_after');
+}
+async function peel(){
+ setScene({place:'台所'});
+ $('#name').textContent=dn('婆さん');$('#txt').textContent='芋を回してむくんだ。むけ目が下の緑の帯に来たら、止めな';
+ if(AUTO){S.world.peel=0;LOG.push('  芋むき: 自動（下手）');return go('d1_peel_after')}
+ await choose([{t:'はじめる'}]);
+ const acc=await minigame('peel');
+ S.world.peel=acc>=.7?1:0;save();LOG.push('  芋むき: '+Math.round(acc*100)+'%');
+ return go('d1_peel_after');
 }
 
 /* ===== 終わり ===== */
@@ -616,11 +623,22 @@ d1_dish_after:{place:'洗い場',lines:()=>[
 d1_evening:{place:'台所',time:'宴の5日前・夕',lines:[
  ['','台所に戻ると、芋の籠が待っていた。'],
  ['','王子だったころ、芋は皿の上で、最初から切れていた。'],
- ['','刃物を握る。芋より先に、指が削れていく。'],
- ['料理長','……貸せ'],
- ['','料理長は黙って隣に座り、籠の半分を引き受けた。'],
- ['婆さん','バルトロ、甘やかしすぎだよ'],
- ['料理長','……熱のせいだ'],
+ ['婆さん','ほら、刃物。芋は回すんだよ、刃じゃなくて']],
+ next:'@peel'},
+/* 12-25: 芋むき（ミニゲーム）の後。うまくいかないほど料理長が手伝う */
+d1_peel_after:{place:'台所',lines:()=>[
+ ...(S.world.peel?[
+  ['','……むけた。芋が、白く、つるりと。'],
+  S.world.dish>=3?['婆さん','おや。今日のあんたは、手がよく動くねえ']:['婆さん','おや。皿は遅いくせに、芋はうまいじゃないか'],
+  ['','籠の芋は、まだ山ほどある。料理長が黙って隣に座り、籠の半分を引き受けた。'],
+  ['婆さん','バルトロ、甘やかしすぎだよ'],
+  ['料理長','……籠が多すぎるだけだ']]
+ :[
+  ['','芋より先に、指が削れていく。皮の残った芋と、豆のように小さくなった芋が、籠に並んだ。'],
+  ['料理長','……貸せ'],
+  ['','料理長は黙って隣に座り、籠の半分を引き受けた。'],
+  ['婆さん','バルトロ、甘やかしすぎだよ'],
+  ['料理長','……熱のせいだ']]),
  ['','誰も、余を責めない。'],
  ['婆さん','（芋をむきながら）そうそう、聞いた？ 門番の若いのが、また洗濯場の子に振られたって'],
  ['婆さん','それとね、殿下の側近様。夜更けによく西の離れへ行くのさ。弟君のお住まいだよ'],
